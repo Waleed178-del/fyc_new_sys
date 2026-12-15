@@ -1,5 +1,7 @@
-import test from 'node:test';
+import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { calculateLeonProTier, evaluateFtlCompliance } from '@fyc/shared';
 import { AviationLedger } from './store/ledger.js';
 import { executeGraphql } from './graphql/schema.js';
@@ -223,3 +225,133 @@ test('Report Wizard, Owner Board, and Webhooks test delivery work end-to-end', (
   assert.equal(tested.webhook.lastDeliveryStatus, 200);
   assert.ok(tested.webhook.lastDeliveredAt);
 });
+
+describe('HTTP API integration tests', () => {
+  let server: Server;
+  let baseUrl: string;
+
+  before(async () => {
+    process.env.NODE_ENV = 'test';
+    const { app } = await import('./index.js');
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, () => {
+        const { port } = server.address() as AddressInfo;
+        baseUrl = `http://127.0.0.1:${port}`;
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    if (server) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+  });
+
+  test('GET /api/health returns ok status and service metadata', async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { status: string; service: string; timestamp: string };
+    assert.equal(body.status, 'ok');
+    assert.equal(body.service, 'fyc-aviation-os-api');
+    assert.ok(body.timestamp);
+  });
+
+  test('GET /api/overview returns fleet, flights, crew, and operational state', async () => {
+    const res = await fetch(`${baseUrl}/api/overview`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      fleet: unknown[];
+      flights: unknown[];
+      crew: unknown[];
+      melItems: unknown[];
+      quotes: unknown[];
+      webhooks: unknown[];
+      mcpAuditLog: unknown[];
+      wingmanPool: unknown;
+      warehouseSnapshot: unknown;
+    };
+    assert.ok(Array.isArray(body.fleet) && body.fleet.length > 0);
+    assert.ok(Array.isArray(body.flights) && body.flights.length > 0);
+    assert.ok(Array.isArray(body.crew) && body.crew.length > 0);
+    assert.ok(Array.isArray(body.melItems));
+    assert.ok(Array.isArray(body.quotes));
+    assert.ok(Array.isArray(body.webhooks));
+    assert.ok(Array.isArray(body.mcpAuditLog));
+    assert.ok(body.wingmanPool);
+    assert.ok(body.warehouseSnapshot);
+  });
+
+  test('POST /graphql executes valid queries and rejects missing query', async () => {
+    const res = await fetch(`${baseUrl}/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ fleet { registration monthlyLicenseEur } }' }),
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { data?: { fleet: unknown[] }; errors?: unknown };
+    assert.equal(body.errors, undefined);
+    assert.ok(Array.isArray(body.data?.fleet) && body.data.fleet.length === 4);
+
+    const badRes = await fetch(`${baseUrl}/graphql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(badRes.status, 400);
+  });
+
+  test('POST /api/wingman/chat responds to valid prompt and validates missing prompt', async () => {
+    const res = await fetch(`${baseUrl}/api/wingman/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Show delayed flights and MEL', role: 'OPS_DISPATCH' }),
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { reply: string; nonTrainingPolicy: boolean };
+    assert.match(body.reply, /FYC204/);
+    assert.equal(body.nonTrainingPolicy, true);
+
+    const badRes = await fetch(`${baseUrl}/api/wingman/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(badRes.status, 400);
+  });
+
+  test('POST /api/mcp/invoke returns 200 for allowed sandbox tool and 403 for RBAC denial', async () => {
+    const allowedRes = await fetch(`${baseUrl}/api/mcp/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        toolName: 'leon_upsert_flight_leg',
+        actor: 'ops@fyc.aero',
+        role: 'OPS_DISPATCH',
+        mode: 'SANDBOX',
+        args: { flightNumber: 'FYC888', aircraftId: 'ac-2' },
+      }),
+    });
+    assert.equal(allowedRes.status, 200);
+    const allowedBody = (await allowedRes.json()) as { ok: boolean };
+    assert.equal(allowedBody.ok, true);
+
+    const deniedRes = await fetch(`${baseUrl}/api/mcp/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        toolName: 'leon_update_checklist',
+        actor: 'auditor@fyc.aero',
+        role: 'READONLY_AUDITOR',
+        mode: 'PRODUCTION',
+        args: { flightId: 'flt-101', itemId: 'chk-3', status: 'COMPLETED' },
+      }),
+    });
+    assert.equal(deniedRes.status, 403);
+    const deniedBody = (await deniedRes.json()) as { ok: boolean };
+    assert.equal(deniedBody.ok, false);
+  });
+});
+
