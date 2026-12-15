@@ -80,7 +80,14 @@ AI capabilities strictly bifurcated between interactive in-app assistance and go
 
 ---
 
-## 5. Technical & Architectural Constraints
+## 5. The Three Hard Truths
+1. **Interactive vs. Autonomous Split:** Unattended, high-frequency system-to-system workflows (schedule ingestion, webhook fan-out, mathematical solver dispatch, BI warehouse export) execute exclusively through the **Deterministic Backbone** with zero LLM dependency. Interactive human decision workflows (operational Q&A, disruption triage) execute through **Wingman AI** as a human-in-the-loop copilot that cannot silently mutate production state.
+2. **Production Write Risk & Idempotency:** All write paths (UI, GraphQL, SSIM/ASM ingestion, and MCP tools) enforce domain-level FTL/Rest and MEL/AOG compliance guards before database commit. Flight-leg mutations enforce explicit **update-vs-create idempotency** via `idempotencyKey` and natural key `(flightNumber, operationalDate, depIcao, arrIcao)` to eliminate duplicate legs, while MCP production writes require sandbox isolation and a mandatory dry-run validation gate.
+3. **Fleet Cost & Data Ownership:** Operational and charter economics are attributed accurately by **MTOW Tier**, and AI consumption is transparently metered against the **3M monthly token pool**. Operator data is protected by a strict **Zero-Training Data Policy** (`no_model_training: true`) and 100% on-demand exportability via the BI/Audit Data Warehouse Export without vendor lock-in.
+
+---
+
+## 6. Technical & Architectural Constraints
 - **Stack:** TypeScript monorepo — Node.js 22 + Express + GraphQL + embedded SQLite (`node:sqlite`) backend; MCP Server package; React + Vite + Tailwind CSS frontend.
 - **Zero External Infrastructure:** Must boot and run seeded end-to-end with `npm run dev` without external DB servers or paid API keys.
 - **Simulated Integrations:** Avinode, AMOS MRO, and ForeFlight are implemented as realistic local adapters with deterministic fixtures.
