@@ -112,6 +112,33 @@ export interface McpAuditEntry {
   idempotencyKey?: string;
 }
 
+export interface CrewPerDiemSummary {
+  crewId: string;
+  code: string;
+  name: string;
+  rank: CrewMember['rank'];
+  baseIcao: string;
+  dutyDays: number;
+  dailyRateEur: number;
+  totalAllowanceEur: number;
+  currency: 'EUR';
+}
+
+export interface OwnerBoardEntry {
+  aircraftId: string;
+  registration: string;
+  model: string;
+  tier: AircraftTier;
+  status: Aircraft['status'];
+  flightCount: number;
+  utilizationHours: number;
+  charterRevenueEur: number;
+  monthlyLicenseEur: number;
+  netOwnerContributionEur: number;
+}
+
+export type ReportWizardType = 'ops' | 'crew' | 'fleet' | 'sales';
+
 export function calculateLeonProTier(mtowLbs: number): { tier: AircraftTier; monthlyLicenseEur: number } {
   if (mtowLbs < 50000) {
     return { tier: 'LIGHT_UNDER_50K', monthlyLicenseEur: 350 };

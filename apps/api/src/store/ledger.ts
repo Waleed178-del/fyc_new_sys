@@ -3,10 +3,12 @@ import {
   CharterQuote,
   ChecklistStatus,
   CrewMember,
+  CrewPerDiemSummary,
   FlightLeg,
   McpAuditEntry,
   MelItem,
-  UserRole,
+  OwnerBoardEntry,
+  ReportWizardType,
   WebhookSubscription,
   calculateLeonProTier,
   evaluateFtlCompliance,
@@ -345,6 +347,325 @@ export class AviationLedger {
 
   public consumeWingmanTokens(tokens: number) {
     this.wingmanPool.usedTokens = Math.min(this.wingmanPool.monthlyLimitTokens, this.wingmanPool.usedTokens + tokens);
+  }
+
+  public addMovementMessage(flightId: string, message: string): FlightLeg {
+    const flight = this.flights.find((f) => f.id === flightId);
+    if (!flight) throw new Error(`Flight ${flightId} not found`);
+    const trimmed = message.trim();
+    if (!trimmed) throw new Error('Movement message cannot be empty');
+
+    flight.movementMessages.push(trimmed);
+    const upper = trimmed.toUpperCase();
+    if (/\bDLA\b/.test(upper)) {
+      flight.status = 'DELAYED';
+    } else if (/\bAD\d{4}\b/.test(upper) || /\bAD\b/.test(upper)) {
+      flight.status = 'EN_ROUTE';
+    }
+    flight.version += 1;
+    return flight;
+  }
+
+  public getCrewPerDiems(): { perDiems: CrewPerDiemSummary[]; totalEur: number } {
+    const rateByRank: Record<CrewMember['rank'], number> = {
+      CPT: 110,
+      FO: 90,
+      FA: 75,
+    };
+
+    const perDiems: CrewPerDiemSummary[] = this.crew.map((member) => {
+      const assignedLegs = this.flights.filter(
+        (f) => f.captainId === member.id || f.firstOfficerId === member.id,
+      ).length;
+      const dutyDays = Math.max(1, Math.ceil(member.flightHoursLast28d / 8) + assignedLegs);
+      const dailyRateEur = rateByRank[member.rank];
+      return {
+        crewId: member.id,
+        code: member.code,
+        name: member.name,
+        rank: member.rank,
+        baseIcao: member.baseIcao,
+        dutyDays,
+        dailyRateEur,
+        totalAllowanceEur: dutyDays * dailyRateEur,
+        currency: 'EUR',
+      };
+    });
+
+    const totalEur = perDiems.reduce((sum, item) => sum + item.totalAllowanceEur, 0);
+    return { perDiems, totalEur };
+  }
+
+  public tradeCrewDuty(
+    flightId: string,
+    role: 'CPT' | 'FO',
+    newCrewId: string,
+  ): {
+    ok: boolean;
+    compliant: boolean;
+    reasons?: string[];
+    flight?: FlightLeg;
+    assignedCrew?: CrewMember;
+  } {
+    const flight = this.flights.find((f) => f.id === flightId);
+    if (!flight) throw new Error(`Flight ${flightId} not found`);
+    const aircraft = this.fleet.find((a) => a.id === flight.aircraftId);
+    if (!aircraft) throw new Error(`Aircraft ${flight.aircraftId} not found`);
+    const newCrew = this.crew.find((c) => c.id === newCrewId);
+    if (!newCrew) throw new Error(`Crew member ${newCrewId} not found`);
+    if (newCrew.rank !== role) {
+      throw new Error(`Crew member ${newCrew.name} has rank ${newCrew.rank}, expected ${role}`);
+    }
+
+    const durationHours = Math.max(
+      1,
+      (new Date(flight.staUtc).getTime() - new Date(flight.stdUtc).getTime()) / 3600_000,
+    );
+    const ftl = evaluateFtlCompliance(newCrew, durationHours);
+    if (!ftl.compliant) {
+      return {
+        ok: false,
+        compliant: false,
+        reasons: ftl.reasons,
+      };
+    }
+
+    if (role === 'CPT') {
+      flight.captainId = newCrew.id;
+    } else {
+      flight.firstOfficerId = newCrew.id;
+    }
+    flight.version += 1;
+
+    return {
+      ok: true,
+      compliant: true,
+      flight,
+      assignedCrew: newCrew,
+    };
+  }
+
+  public createMelItem(input: {
+    aircraftId: string;
+    ataChapter: string;
+    category: MelItem['category'];
+    description: string;
+    dueDateUtc: string;
+    status?: MelItem['status'];
+  }): { melItem: MelItem; aircraft: Aircraft } {
+    const aircraft = this.fleet.find((a) => a.id === input.aircraftId);
+    if (!aircraft) throw new Error(`Aircraft ${input.aircraftId} not found`);
+
+    const status: MelItem['status'] = input.status ?? 'OPEN';
+    const melItem: MelItem = {
+      id: `mel-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      aircraftId: aircraft.id,
+      registration: aircraft.registration,
+      ataChapter: input.ataChapter,
+      category: input.category,
+      description: input.description,
+      dueDateUtc: input.dueDateUtc,
+      status,
+    };
+    this.melItems.push(melItem);
+    if (status !== 'CLEARED') {
+      aircraft.activeMelCount += 1;
+    }
+    return { melItem, aircraft };
+  }
+
+  public updateMelItemStatus(id: string, status: MelItem['status']): { melItem: MelItem; aircraft?: Aircraft } {
+    const melItem = this.melItems.find((m) => m.id === id);
+    if (!melItem) throw new Error(`MEL item ${id} not found`);
+    const aircraft = this.fleet.find((a) => a.id === melItem.aircraftId);
+
+    const wasActive = melItem.status !== 'CLEARED';
+    const isNowActive = status !== 'CLEARED';
+    if (aircraft) {
+      if (wasActive && !isNowActive) {
+        aircraft.activeMelCount = Math.max(0, aircraft.activeMelCount - 1);
+      } else if (!wasActive && isNowActive) {
+        aircraft.activeMelCount += 1;
+      }
+    }
+
+    melItem.status = status;
+    return { melItem, aircraft };
+  }
+
+  public createCharterQuote(input: {
+    clientName: string;
+    aircraftId: string;
+    route: string;
+    departureDateUtc: string;
+    priceEur: number;
+    avinodeSynced?: boolean;
+    status?: CharterQuote['status'];
+  }): CharterQuote {
+    const aircraft = this.fleet.find((a) => a.id === input.aircraftId);
+    if (!aircraft) throw new Error(`Aircraft ${input.aircraftId} not found`);
+
+    const taxEur = Math.round(input.priceEur * 0.05 * 100) / 100;
+    const quote: CharterQuote = {
+      id: `qt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      reference: `AVN-${Math.floor(10000 + Math.random() * 90000)}`,
+      clientName: input.clientName,
+      aircraftId: aircraft.id,
+      route: input.route,
+      departureDateUtc: input.departureDateUtc,
+      priceEur: input.priceEur,
+      taxEur,
+      avinodeSynced: Boolean(input.avinodeSynced),
+      status: input.status ?? 'DRAFT',
+    };
+    this.quotes.push(quote);
+    return quote;
+  }
+
+  public generateWizardReport(type: ReportWizardType) {
+    const generatedAtUtc = new Date().toISOString();
+    if (type === 'ops') {
+      const totalChecklists = this.flights.reduce((s, f) => s + f.checklists.length, 0);
+      const completedChecklists = this.flights.reduce(
+        (s, f) => s + f.checklists.filter((c) => c.status === 'COMPLETED').length,
+        0,
+      );
+      return {
+        type,
+        generatedAtUtc,
+        summary: {
+          totalFlights: this.flights.length,
+          scheduled: this.flights.filter((f) => f.status === 'SCHEDULED').length,
+          enRoute: this.flights.filter((f) => f.status === 'EN_ROUTE').length,
+          delayed: this.flights.filter((f) => f.status === 'DELAYED').length,
+          checklistCompletionPct: totalChecklists > 0 ? Math.round((completedChecklists / totalChecklists) * 100) : 100,
+        },
+        rows: this.flights,
+      };
+    }
+
+    if (type === 'crew') {
+      const { totalEur } = this.getCrewPerDiems();
+      return {
+        type,
+        generatedAtUtc,
+        summary: {
+          totalCrew: this.crew.length,
+          available: this.crew.filter((c) => c.status === 'AVAILABLE').length,
+          onDuty: this.crew.filter((c) => c.status === 'ON_DUTY').length,
+          inRest: this.crew.filter((c) => c.status === 'REST').length,
+          currencyExpiringSoon: this.crew.filter((c) => c.currencyExpiringSoon).length,
+          totalPerDiemEur: totalEur,
+        },
+        rows: this.crew,
+      };
+    }
+
+    if (type === 'fleet') {
+      return {
+        type,
+        generatedAtUtc,
+        summary: {
+          totalAircraft: this.fleet.length,
+          active: this.fleet.filter((a) => a.status === 'ACTIVE').length,
+          maintenance: this.fleet.filter((a) => a.status === 'MAINTENANCE').length,
+          aog: this.fleet.filter((a) => a.status === 'AOG').length,
+          totalActiveMelCount: this.fleet.reduce((s, a) => s + a.activeMelCount, 0),
+          monthlyFleetLicenseEur: this.fleet.reduce((s, a) => s + a.monthlyLicenseEur, 0),
+        },
+        rows: this.fleet,
+      };
+    }
+
+    return {
+      type,
+      generatedAtUtc,
+      summary: {
+        totalQuotes: this.quotes.length,
+        accepted: this.quotes.filter((q) => q.status === 'ACCEPTED').length,
+        sent: this.quotes.filter((q) => q.status === 'SENT').length,
+        draft: this.quotes.filter((q) => q.status === 'DRAFT').length,
+        totalRevenueEur: this.quotes.reduce((s, q) => s + q.priceEur, 0),
+        totalTaxEur: this.quotes.reduce((s, q) => s + q.taxEur, 0),
+        avinodeSyncedCount: this.quotes.filter((q) => q.avinodeSynced).length,
+      },
+      rows: this.quotes,
+    };
+  }
+
+  public getOwnerBoard(): {
+    generatedAtUtc: string;
+    totalMonthlyLicenseEur: number;
+    totalCharterRevenueEur: number;
+    aircraft: OwnerBoardEntry[];
+  } {
+    const aircraft: OwnerBoardEntry[] = this.fleet.map((ac) => {
+      const acFlights = this.flights.filter((f) => f.aircraftId === ac.id);
+      const utilizationHours =
+        Math.round(
+          acFlights.reduce((sum, f) => {
+            const hrs = Math.max(0, (new Date(f.staUtc).getTime() - new Date(f.stdUtc).getTime()) / 3600_000);
+            return sum + hrs;
+          }, 0) * 10,
+        ) / 10;
+      const charterRevenueEur = this.quotes
+        .filter((q) => q.aircraftId === ac.id)
+        .reduce((sum, q) => sum + q.priceEur, 0);
+
+      return {
+        aircraftId: ac.id,
+        registration: ac.registration,
+        model: ac.model,
+        tier: ac.tier,
+        status: ac.status,
+        flightCount: acFlights.length,
+        utilizationHours,
+        charterRevenueEur,
+        monthlyLicenseEur: ac.monthlyLicenseEur,
+        netOwnerContributionEur: charterRevenueEur - ac.monthlyLicenseEur,
+      };
+    });
+
+    return {
+      generatedAtUtc: new Date().toISOString(),
+      totalMonthlyLicenseEur: aircraft.reduce((s, a) => s + a.monthlyLicenseEur, 0),
+      totalCharterRevenueEur: aircraft.reduce((s, a) => s + a.charterRevenueEur, 0),
+      aircraft,
+    };
+  }
+
+  public createWebhook(input: {
+    name: string;
+    targetUrl: string;
+    events: string[];
+    active?: boolean;
+  }): WebhookSubscription {
+    const webhook: WebhookSubscription = {
+      id: `wh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: input.name,
+      targetUrl: input.targetUrl,
+      events: input.events,
+      active: input.active ?? true,
+    };
+    this.webhooks.push(webhook);
+    return webhook;
+  }
+
+  public testWebhook(id: string): {
+    ok: true;
+    webhook: WebhookSubscription;
+    delivery: { status: number; deliveredAt: string };
+  } {
+    const webhook = this.webhooks.find((w) => w.id === id);
+    if (!webhook) throw new Error(`Webhook ${id} not found`);
+    const deliveredAt = new Date().toISOString();
+    webhook.lastDeliveryStatus = 200;
+    webhook.lastDeliveredAt = deliveredAt;
+    return {
+      ok: true,
+      webhook,
+      delivery: { status: 200, deliveredAt },
+    };
   }
 }
 

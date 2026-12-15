@@ -1,4 +1,4 @@
-import { ChecklistStatus, UserRole } from '@fyc/shared';
+import { ChecklistStatus, MelItem, UserRole } from '@fyc/shared';
 import { AviationLedger } from '../store/ledger.js';
 
 export interface McpToolSpec {
@@ -40,6 +40,24 @@ export const MCP_TOOLS: McpToolSpec[] = [
     allowedRoles: ['OPS_DISPATCH', 'ADMIN'],
     description: 'Create or update a flight leg with mandatory idempotencyKey in production.',
     requiresIdempotencyKey: true,
+  },
+  {
+    name: 'leon_list_quotes',
+    action: 'READ',
+    allowedRoles: ['OPS_DISPATCH', 'SALES', 'ADMIN', 'READONLY_AUDITOR'],
+    description: 'List charter sales quotes, pricing, and Avinode sync status.',
+  },
+  {
+    name: 'leon_create_mel',
+    action: 'WRITE',
+    allowedRoles: ['MAINTENANCE', 'ADMIN'],
+    description: 'Create a new MEL/HIL defect item and increment aircraft activeMelCount.',
+  },
+  {
+    name: 'leon_auto_roster_flight',
+    action: 'WRITE',
+    allowedRoles: ['CREW_PLANNER', 'ADMIN'],
+    description: 'Auto-roster FTL-compliant CPT and FO crew to a flight leg.',
   },
 ];
 
@@ -145,6 +163,19 @@ export function invokeMcpTool(ledger: AviationLedger, req: McpInvokeRequest) {
       paxCount: typeof args.paxCount === 'number' ? args.paxCount : undefined,
       idempotencyKey,
     });
+  } else if (tool.name === 'leon_list_quotes') {
+    data = ledger.quotes;
+  } else if (tool.name === 'leon_create_mel') {
+    data = ledger.createMelItem({
+      aircraftId: String(args.aircraftId),
+      ataChapter: String(args.ataChapter),
+      category: String(args.category) as MelItem['category'],
+      description: String(args.description),
+      dueDateUtc: String(args.dueDateUtc),
+      status: typeof args.status === 'string' ? (args.status as MelItem['status']) : undefined,
+    });
+  } else if (tool.name === 'leon_auto_roster_flight') {
+    data = ledger.autoRosterFlight(String(args.flightId));
   }
 
   ledger.recordMcpAudit({
