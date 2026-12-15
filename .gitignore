@@ -7,3 +7,14 @@ dist/
 .env
 .env.local
 coverage/
+.next/
+.turbo/
+__pycache__/
+*.pyc
+.expo/
+.gradle/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.venv/
+.DS_Store
