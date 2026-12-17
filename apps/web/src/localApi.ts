@@ -310,21 +310,25 @@ export async function handleLocalApi(url: string, init?: RequestInit): Promise<R
   return json({ ok: true });
 }
 
+const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 let useLocalFallback = false;
 
 export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
-  if (useLocalFallback) {
+  const targetUrl = API_BASE ? `${API_BASE}${url}` : url;
+  if (useLocalFallback && !API_BASE) {
     return handleLocalApi(url, init);
   }
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(targetUrl, init);
     const contentType = res.headers.get('content-type') ?? '';
     if (res.ok && contentType.includes('application/json')) {
       return res;
     }
+    if (API_BASE) return res;
     useLocalFallback = true;
     return handleLocalApi(url, init);
-  } catch {
+  } catch (err) {
+    if (API_BASE) throw err;
     useLocalFallback = true;
     return handleLocalApi(url, init);
   }
