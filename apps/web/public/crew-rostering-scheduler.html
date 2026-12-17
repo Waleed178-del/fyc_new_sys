@@ -1,0 +1,3038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crew Rostering System — Monthly Scheduler</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .sticky-col-1 { position: sticky; left: 0; z-index: 20; }
+    .sticky-col-2 { position: sticky; left: 170px; z-index: 20; }
+    .sticky-col-3 { position: sticky; left: 222px; z-index: 20; }
+    .sticky-col-4 { position: sticky; left: 280px; z-index: 20; }
+    .sticky-col-5 { position: sticky; left: 338px; z-index: 20; }
+    .matrix-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+    .matrix-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .matrix-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .backdrop-blur-xs { backdrop-filter: blur(2px); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="bg-[#0F172A] text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-extrabold text-slate-950 text-sm shadow">
+          OPS
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight leading-tight">Airline Crew Rostering System</h1>
+          <p class="text-[11px] text-slate-400">December 2026 • Clean Template (No Real Data) • FTL &amp; Duty Engine</p>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Role Switcher -->
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+          <span class="text-[11px] font-semibold text-slate-400 hidden sm:inline">Role:</span>
+          <select id="role-select" onchange="setRole(this.value)" class="bg-transparent text-xs sm:text-sm font-bold text-cyan-300 focus:outline-none cursor-pointer">
+            <option value="manager" class="bg-slate-900 text-white">Rostering Manager (Full)</option>
+            <option value="flight_officer" class="bg-slate-900 text-white">Flight Crew Officer (CPT/FO)</option>
+            <option value="cabin_officer" class="bg-slate-900 text-white">Cabin Crew Officer (PUR/CC)</option>
+          </select>
+        </div>
+
+        <!-- Randomize Button -->
+        <button onclick="randomizeMonth()" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          <span>Randomize Month</span>
+        </button>
+
+        <!-- Manage Flights -->
+        <button onclick="openFlightsModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+          </svg>
+          <span>Manage Flights</span>
+        </button>
+
+        <!-- Manage Crew -->
+        <button onclick="openCrewModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
+          </svg>
+          <span>Manage Crew</span>
+        </button>
+
+        <!-- Import Excel -->
+        <button onclick="openImportModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+          <span>Import Excel</span>
+        </button>
+
+        <!-- Reports & Export -->
+        <button onclick="openReportsModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span>Reports</span>
+        </button>
+
+        <!-- Clear Scope -->
+        <button onclick="openClearConfirm()" class="px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-200 border border-rose-800 font-semibold text-xs sm:text-sm transition">
+          Clear
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Role Permission Banner -->
+    <div id="role-banner" class="bg-slate-900/90 border-t border-slate-800 px-4 py-1.5 text-xs text-slate-300">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div id="role-banner-text" class="flex items-center gap-2"></div>
+        <div class="text-[11px] text-slate-400">FTL Limits: Block 35h/7d • 100h/30d | Duty 60h/7d • 110h/14d • 190h/28d | SBY (25% Duty) &amp; AVL (Max 5d) | Min 8h Rest</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="max-w-[1600px] w-full mx-auto px-4 py-5 flex-1 flex flex-col gap-4">
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Flights Covered</p>
+        <div class="flex items-baseline justify-between mt-1">
+          <p id="kpi-flights" class="text-2xl font-extrabold text-slate-900">0 / 0</p>
+          <span id="kpi-slots" class="text-xs font-bold text-cyan-600">0% slots</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active Crew Pool</p>
+        <div class="flex items-baseline justify-between mt-1">
+          <p id="kpi-crew-total" class="text-2xl font-extrabold text-slate-900">0</p>
+          <span id="kpi-crew-breakdown" class="text-[11px] font-semibold text-slate-500">0 CPT • 0 FO • 0 PUR • 0 CC</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">FTL Legality</p>
+        <div class="flex items-baseline justify-between mt-1">
+          <p id="kpi-legal" class="text-2xl font-extrabold text-emerald-600">100%</p>
+          <span id="kpi-warnings" class="text-xs font-bold text-slate-500">0 warnings</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Standby (SBY) &amp; Block List</p>
+        <div class="flex items-baseline justify-between mt-1">
+          <p id="kpi-sby" class="text-2xl font-extrabold text-sky-600">0 SBY</p>
+          <span id="kpi-blocks" class="text-xs font-bold text-rose-600">0 blocked pairs</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- View Tabs -->
+    <section class="flex flex-wrap items-center justify-between gap-3">
+      <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-xs">
+        <button id="tab-calendar" onclick="setTab('calendar')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition">
+          📅 Monthly Calendar
+        </button>
+        <button id="tab-matrix" onclick="setTab('matrix')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition">
+          📊 Excel-Style Roster Matrix &amp; Brushes
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openBrushModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold shadow-xs transition">
+          🎨 Manage Brushes
+        </button>
+        <span class="text-xs text-slate-500 font-medium hidden md:inline">
+          Click any <strong>Crew Name</strong> in Matrix to open <strong>Profile &amp; Bidirectional Block List</strong>.
+        </span>
+      </div>
+    </section>
+
+    <!-- Empty Flights Callout Banner (Visible when 0 flights loaded) -->
+    <section id="empty-flights-banner" class="hidden bg-white rounded-2xl border-2 border-dashed border-cyan-300 p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+      <div>
+        <h2 class="text-sm font-extrabold text-slate-900">No Flights Loaded Yet (Clean Template Mode)</h2>
+        <p class="text-xs text-slate-600 mt-1">Add flights manually, import your own Excel/CSV flight schedule, or generate fictional sample flights to test the scheduler.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openFlightsModal()" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold transition">+ Add Flight Manually</button>
+        <button onclick="openImportModal('FLIGHTS')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold transition">Import Flights (Excel/CSV)</button>
+        <button onclick="loadFictionalDemoFlights()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition">Load Fictional Demo Flights</button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 1: CALENDAR ==================== -->
+    <section id="view-calendar" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900">December 2026 Flight Schedule (Tue Dec 1 – Thu Dec 31)</h2>
+          <p class="text-[11px] text-slate-500">Click <strong>+</strong> on any day to add a flight manually, or click any flight card to assign/edit crew.</p>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] font-bold">
+          <span class="px-2 py-1 rounded-lg bg-sky-100 text-sky-800">Aircraft A</span>
+          <span class="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800">Aircraft B</span>
+          <span class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700">⛔ Block Conflict</span>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <div class="min-w-[900px]">
+          <div class="grid grid-cols-7 bg-slate-900 text-slate-200 text-xs font-extrabold text-center py-2">
+            <div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div><div>SUN</div>
+          </div>
+          <div id="calendar-grid" class="grid grid-cols-7 divide-x divide-y divide-slate-200 bg-slate-100"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: EXCEL ROSTER MATRIX ==================== -->
+    <section id="view-matrix" class="hidden flex flex-col gap-3">
+      <!-- Matrix Filters & Paint Palette -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <!-- Rank Filters -->
+          <div id="matrix-rank-filters" class="flex flex-wrap items-center gap-1.5"></div>
+
+          <!-- Search & Warnings Toggle -->
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="matrix-search" type="text" oninput="renderMatrix()" placeholder="Search name or code..."
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium w-52 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+            <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+              <input id="matrix-warnings-only" type="checkbox" onchange="toggleWarningsOnly(this.checked)" class="rounded text-cyan-600 focus:ring-cyan-500" />
+              <span>Warnings Only</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Custom Color Legend & Paint Brush Bar -->
+        <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Paint Brush:</span>
+            <div id="paint-palette" class="flex flex-wrap items-center gap-1.5"></div>
+            <button id="paint-off-btn" onclick="setPaintMode(null)" class="hidden px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">
+              Exit Brush (Esc)
+            </button>
+          </div>
+          <button type="button" onclick="openBrushModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-extrabold transition flex items-center gap-1.5 shrink-0">
+            <span>🎨 Add / Edit / Delete Brushes</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Matrix Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="matrix-scroll overflow-x-auto max-h-[68vh]">
+          <table class="w-full border-collapse text-xs">
+            <thead id="matrix-head" class="sticky top-0 z-30 bg-slate-900 text-white"></thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: FLIGHT CREW EDITOR ==================== -->
+  <div id="flight-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="fm-flightno" class="font-extrabold text-sm px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950">FL101</span>
+            <span id="fm-route" class="font-bold text-base">AAA-BBB-AAA</span>
+          </div>
+          <p id="fm-meta" class="text-xs text-slate-300 mt-1">Dec 1, 2026 • AC-01 • 09:00 - 14:00</p>
+        </div>
+        <button onclick="closeFlightModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div id="fm-conflict-banner" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold"></div>
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Flight Deck (Captains &amp; First Officers)</h4>
+          <div id="fm-flight-crew-slots" class="space-y-2"></div>
+        </div>
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Cabin Crew (Purser &amp; Cabin Crew)</h4>
+          <div id="fm-cabin-crew-slots" class="space-y-2"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button onclick="editActiveFlightDetails()" class="text-xs font-bold text-sky-700 hover:underline">Edit Flight Timing / Route →</button>
+        <button onclick="closeFlightModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: CELL EDITOR & DEPENDENT SWAP ==================== -->
+  <div id="cell-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 id="cm-title" class="text-sm font-extrabold">Crew Member — Dec 1</h3>
+          <p id="cm-subtitle" class="text-xs text-slate-300 mt-0.5">Edit flight assignment, brush color status, or swap duty</p>
+        </div>
+        <button onclick="closeCellModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="cm-body" class="p-5 overflow-y-auto space-y-4"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button id="cm-profile-btn" type="button" class="text-xs font-bold text-cyan-700 hover:underline">Open Crew Profile &amp; Block List →</button>
+        <button onclick="closeCellModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: CLEAR CONFIRMATION ==================== -->
+  <div id="clear-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="p-5">
+        <h3 class="text-base font-extrabold text-slate-900">Clear Roster Scope?</h3>
+        <p id="clear-modal-text" class="text-xs text-slate-600 mt-1.5"></p>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button onclick="closeClearConfirm()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition">Cancel</button>
+        <button onclick="confirmClearScope()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Yes, Clear Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: EXCEL / CSV IMPORTER (FLIGHTS & CREW) ==================== -->
+  <div id="import-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">Import Flights or Crew (Excel / CSV / Paste)</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Upload .xlsx, .xls, or .csv files for Flight Schedules, Cabin Crew, Captains, or First Officers.</p>
+        </div>
+        <button onclick="closeImportModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Import Target</label>
+            <select id="import-target" onchange="updateImportHints()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              <option value="FLIGHTS">Flight Schedule (Excel / CSV — Auto-Pairs Sectors)</option>
+              <option value="CABIN_NOV">Cabin Crew &amp; Pursers List (Excel / CSV)</option>
+              <option value="CPT">Captains List (Excel / CSV)</option>
+              <option value="FO">First Officers List (Excel / CSV)</option>
+            </select>
+          </div>
+          <div id="import-purser-wrap" class="hidden">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Purser Cutoff (First N rows)</label>
+            <input id="import-purser-count" type="number" value="12" min="0" max="200" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+          </div>
+          <div id="import-flight-mode-wrap">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Flight Import Mode</label>
+            <select id="import-flight-mode" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              <option value="replace">Replace Existing Flights</option>
+              <option value="append">Append to Existing Flights</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-center space-y-2">
+          <input id="import-file-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelUpload(event)" class="text-xs font-semibold text-slate-700" />
+          <p id="import-file-hint" class="text-[11px] text-slate-500">
+            Supports flight schedules with columns like <strong>Date/Day, Registration, Flight No., Route, Dep [LT], Arr [LT], Block</strong>.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <label id="import-paste-label" class="block text-xs font-bold text-slate-700">Or Quick Paste Flights (Day, Aircraft, FlightNo, Route, Dep, Arr, Block)</label>
+          <textarea id="import-paste-box" rows="5" placeholder="1, AC-01, FL101/102, HUB-DST-HUB 08:30, 08:30, 14:15, 05:00&#10;2, AC-02, FL201/202, HUB-CTY-HUB 10:00, 10:00, 16:00, 05:15" class="w-full p-3 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+          <button onclick="handlePasteImport()" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition">Import Pasted Data</button>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+        <button onclick="closeImportModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: ADD & MANAGE FLIGHTS (MANUAL + IMPORT) ==================== -->
+  <div id="flights-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">Manage Flights (Add Manually, Edit, Delete &amp; Import)</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Create individual flights manually, edit schedules, or import an entire month from Excel/CSV.</p>
+        </div>
+        <button onclick="closeFlightsModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Manual Add / Edit Flight Form -->
+        <form onsubmit="handleSaveFlight(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 id="flight-form-title" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Add New Flight Manually</h4>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeFlightsModal(); openImportModal('FLIGHTS');" class="text-[11px] font-bold text-amber-700 hover:underline">Import from Excel/CSV →</button>
+              <button id="flight-cancel-edit-btn" type="button" onclick="resetFlightForm()" class="hidden text-[11px] font-bold text-slate-500 hover:text-slate-900 underline">Cancel Edit</button>
+            </div>
+          </div>
+          <input id="flt-edit-id" type="hidden" value="" />
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+            <div class="col-span-1 sm:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Day (1–31)</label>
+              <input id="flt-day" type="number" min="1" max="31" required value="1" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Aircraft</label>
+              <input id="flt-acft" type="text" required placeholder="AC-01" value="AC-01" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Flight No.</label>
+              <input id="flt-no" type="text" required placeholder="FL101/102" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-5">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Route / Label</label>
+              <input id="flt-label" type="text" required placeholder="HUB-DST-HUB 09:00" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Dep (HH:MM)</label>
+              <input id="flt-dep" type="time" required value="09:00" onchange="autoCalcFlightBlock()" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Arr (HH:MM)</label>
+              <input id="flt-arr" type="time" required value="14:30" onchange="autoCalcFlightBlock()" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Block (Mins)</label>
+              <input id="flt-blk" type="number" min="15" max="1200" required value="270" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+            </div>
+            <div class="col-span-1 sm:col-span-3 flex items-end">
+              <button id="flight-submit-btn" type="submit" class="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold transition">+ Add Flight</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Search & Quick Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="flt-dir-search" type="text" oninput="renderFlightsDirectory()" placeholder="Search flight no, route, or aircraft..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium w-56" />
+            <select id="flt-dir-day" onchange="renderFlightsDirectory()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              <option value="ALL">All Days (1–31)</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadFictionalDemoFlights()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold transition">Load Fictional Demo</button>
+            <button id="clear-all-flights-btn" type="button" onclick="requestClearAllFlights()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition">Delete All Flights</button>
+          </div>
+        </div>
+
+        <!-- Flights Table -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-slate-600 font-bold sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Day</th>
+                <th class="px-3 py-2">Acft</th>
+                <th class="px-3 py-2">Flight No.</th>
+                <th class="px-3 py-2">Route</th>
+                <th class="px-3 py-2">Times (Blk)</th>
+                <th class="px-3 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="flt-dir-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+        <p id="flt-dir-count" class="text-[11px] font-semibold text-slate-500">0 flights scheduled</p>
+        <button onclick="closeFlightsModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: ADD & MANAGE CREW ==================== -->
+  <div id="crew-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">Add &amp; Manage Crew Directory</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Add Captains, First Officers, Pursers &amp; Cabin Crew (role-scoped). Deletion is restricted to Rostering Manager.</p>
+        </div>
+        <button onclick="closeCrewModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Add Crew Form -->
+        <form onsubmit="handleAddCrew(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Crew Label / Name</label>
+            <input id="new-crew-name" type="text" required placeholder="e.g. CAPTAIN 11" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">3-Letter Code</label>
+            <input id="new-crew-code" type="text" maxlength="4" placeholder="Auto" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase font-bold bg-white" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Rank / Position</label>
+            <select id="new-crew-rank" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"></select>
+          </div>
+          <div class="sm:col-span-2">
+            <button type="submit" class="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold transition">+ Add</button>
+          </div>
+        </form>
+
+        <!-- Search & Filter -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <input id="crew-dir-search" type="text" oninput="renderCrewDirectory()" placeholder="Filter crew by name or code..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium w-60" />
+          <select id="crew-dir-rank-filter" onchange="renderCrewDirectory()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+            <option value="ALL">All Ranks</option>
+            <option value="CPT">Captains (CPT)</option>
+            <option value="FO">First Officers (FO)</option>
+            <option value="PUR">Pursers (PUR)</option>
+            <option value="CC">Cabin Crew (CC)</option>
+          </select>
+        </div>
+
+        <!-- Directory Table -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-slate-600 font-bold sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Rank</th>
+                <th class="px-3 py-2">Code</th>
+                <th class="px-3 py-2">Name</th>
+                <th class="px-3 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="crew-dir-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+        <p id="crew-dir-count" class="text-[11px] font-semibold text-slate-500">Showing 0 crew members</p>
+        <button onclick="closeCrewModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 7: CREW PROFILE & BIDIRECTIONAL BLOCK LIST ==================== -->
+  <div id="profile-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="pm-code" class="font-extrabold text-sm px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950">C01</span>
+            <span id="pm-name" class="font-bold text-base">CAPTAIN 01</span>
+            <span id="pm-rank" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200">Captain</span>
+          </div>
+          <p class="text-xs text-slate-300 mt-1">FTL Profile &amp; Automatic Bidirectional Block List (Do-Not-Pair)</p>
+        </div>
+        <button onclick="closeProfileModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="pm-body" class="p-5 overflow-y-auto space-y-4"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <p class="text-[11px] text-slate-500">Block list rules sync automatically in both directions &amp; are enforced during randomization.</p>
+        <button onclick="closeProfileModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 8: REPORTS & EXPORT CENTER ==================== -->
+  <div id="reports-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Reports &amp; Export Center</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Export Excel-ready CSV reports, Standby/Reserve sheets, Block List audits, and API JSON payloads.</p>
+        </div>
+        <button onclick="closeReportsModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-3">
+        <div id="reports-summary-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center bg-slate-50 p-3 rounded-xl border border-slate-200"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-2.5">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900">1. Full Monthly Roster Matrix (CSV)</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">All crew, 31-day flight &amp; color-status grid, Block hours, Duty hours, SBY/AVL counts &amp; FTL status.</p>
+            </div>
+            <button onclick="exportCSV()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Download Roster CSV</button>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-2.5">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900">2. FTL &amp; Duty Audit (CSV)</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">Detailed 7d/30d Block, 7d/14d/28d Duty (incl. SBY), Rest, Days Off &amp; violation breakdown per crew.</p>
+            </div>
+            <button onclick="exportFTLReportCSV()" class="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition">Download FTL Audit CSV</button>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-2.5">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900">3. Daily Standby (SBY) &amp; Reserve (AVL) Sheet</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">Day-by-day OCC standby &amp; reserve coverage list separated by Captains, FOs, Pursers, and Cabin Crew.</p>
+            </div>
+            <button onclick="exportStandbyCSV()" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Download SBY / AVL CSV</button>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-2.5">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900">4. Block List (Do-Not-Pair) Audit (CSV)</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">All active bidirectional crew pairing restrictions plus any manual flight-level conflict alerts.</p>
+            </div>
+            <button onclick="exportBlockListCSV()" class="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Download Block List CSV</button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-slate-800 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 class="text-xs font-extrabold text-cyan-400">5. API Sync Payload (JSON)</h4>
+            <p class="text-[11px] text-slate-300 mt-0.5">Structured JSON containing flights, crew assignments, brush duties, and block-list rules ready for GraphQL/API sync.</p>
+          </div>
+          <button onclick="exportLeonJSON()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold transition shrink-0">Download JSON</button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+        <button onclick="closeReportsModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 9: MANAGE PAINT BRUSHES (ADD / EDIT / DELETE) ==================== -->
+  <div id="brush-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">Manage Paint Brushes (Add, Edit &amp; Delete)</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Customize roster color codes, labels, flight-blocking rules, and duty credit minutes.</p>
+        </div>
+        <button onclick="closeBrushModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Add / Edit Brush Form -->
+        <form onsubmit="handleSaveBrush(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 id="brush-form-title" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Add New Brush</h4>
+            <button id="brush-cancel-edit-btn" type="button" onclick="resetBrushForm()" class="hidden text-[11px] font-bold text-slate-500 hover:text-slate-900 underline">Cancel Edit</button>
+          </div>
+          <input id="brush-edit-key" type="hidden" value="" />
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Brush Label</label>
+              <input id="brush-label" type="text" required placeholder="e.g. SIM TRAINING" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Short Cell Tag</label>
+              <input id="brush-short" type="text" required maxlength="12" placeholder="e.g. SIM" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase bg-white" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Color</label>
+              <input id="brush-bg" type="color" value="#10B981" class="w-full h-[34px] p-0.5 rounded-xl border border-slate-300 bg-white cursor-pointer" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Text</label>
+              <select id="brush-text" class="w-full px-2 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                <option value="#FFFFFF">White</option>
+                <option value="#0F172A">Dark</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                <input id="brush-blocks" type="checkbox" checked class="rounded text-cyan-600 focus:ring-cyan-500" />
+                <span>Blocks Flight Assignment</span>
+              </label>
+              <div class="flex items-center gap-1.5">
+                <label class="text-[11px] font-bold text-slate-600">Duty Mins:</label>
+                <input id="brush-duty" type="number" min="0" max="1440" value="0" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold bg-white" />
+              </div>
+            </div>
+            <button id="brush-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold transition">
+              + Add Brush
+            </button>
+          </div>
+        </form>
+
+        <!-- Brush List -->
+        <div class="border border-slate-200 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-slate-600 font-bold sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Preview</th>
+                <th class="px-3 py-2">Label</th>
+                <th class="px-3 py-2">Rules</th>
+                <th class="px-3 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="brush-list-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+        <button type="button" onclick="resetDefaultBrushes()" class="text-xs font-bold text-slate-500 hover:text-slate-900 underline">Reset Default Brushes</button>
+        <button onclick="closeBrushModal()" class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, DEFAULT BRUSHES & CLEAN GENERIC DATASET (NO REAL DATA)
+    // =========================================================================
+
+    const STORAGE_KEY = 'crew_rostering_clean_v5';
+    const DOW_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const SLOTS = ['CPT', 'FO', 'PUR', 'CC1', 'CC2', 'CC3'];
+    const SLOT_RANK = { CPT: 'CPT', FO: 'FO', PUR: 'PUR', CC1: 'CC', CC2: 'CC', CC3: 'CC' };
+    const SLOT_LABELS = {
+      CPT: 'Captain (CPT)',
+      FO:  'First Officer (FO)',
+      PUR: 'Purser (PUR)',
+      CC1: 'Cabin Crew 1',
+      CC2: 'Cabin Crew 2',
+      CC3: 'Cabin Crew 3'
+    };
+    const RANK_META = {
+      CPT: { label: 'Captain',       badge: 'bg-sky-100 text-sky-800' },
+      FO:  { label: 'First Officer', badge: 'bg-indigo-100 text-indigo-800' },
+      PUR: { label: 'Purser',        badge: 'bg-amber-100 text-amber-900' },
+      CC:  { label: 'Cabin Crew',    badge: 'bg-emerald-100 text-emerald-800' }
+    };
+
+    const DEFAULT_STATUS_COLORS = {
+      SBY:       { key: 'SBY',       label: 'STANDBY (SBY 12h)',     short: 'SBY',       bg: '#0EA5E9', text: '#FFFFFF', blocksFlight: true,  dutyMins: 180 },
+      AVL:       { key: 'AVL',       label: 'RESERVE (AVL 24h)',     short: 'AVL',       bg: '#7C3AED', text: '#FFFFFF', blocksFlight: true,  dutyMins: 0   },
+      LEGAL_OFF: { key: 'LEGAL_OFF', label: 'LEGAL OFF',             short: 'LEGAL OFF', bg: '#FFFF00', text: '#0F172A', blocksFlight: true,  dutyMins: 0   },
+      VAC:       { key: 'VAC',       label: 'VAC / UPL / NA / SICK', short: 'VAC/NA',    bg: '#7F7F7F', text: '#FFFFFF', blocksFlight: true,  dutyMins: 0   },
+      MERGED:    { key: 'MERGED',    label: 'MERGED FLIGHTS',        short: 'MERGED',    bg: '#BF9000', text: '#FFFFFF', blocksFlight: false, dutyMins: 0   },
+      CANCELLED: { key: 'CANCELLED', label: 'CANCELLED FLIGHTS',     short: 'CANCELLED', bg: '#FF0000', text: '#FFFFFF', blocksFlight: false, dutyMins: 0   },
+      SIM:       { key: 'SIM',       label: 'SIMULATOR / TRAINING',  short: 'SIM',       bg: '#10B981', text: '#FFFFFF', blocksFlight: true,  dutyMins: 240 },
+      LAYOVER:   { key: 'LAYOVER',   label: 'NIGHT STOP / LAYOVER',  short: 'N/S',       bg: '#F4B084', text: '#0F172A', blocksFlight: false, dutyMins: 0   }
+    };
+    const DEFAULT_STATUS_ORDER = ['SBY', 'AVL', 'LEGAL_OFF', 'VAC', 'MERGED', 'CANCELLED', 'SIM', 'LAYOVER'];
+
+    let STATUS_COLORS = JSON.parse(JSON.stringify(DEFAULT_STATUS_COLORS));
+    let STATUS_ORDER = DEFAULT_STATUS_ORDER.slice();
+
+    // Clean generic crew pool (no real personal names): 8 CPT, 8 FO, 10 PUR, 24 CC
+    function buildAnonymousCrew() {
+      const list = [];
+      const pad2 = n => String(n).padStart(2, '0');
+      for (let i = 1; i <= 8; i++)  list.push([`CPT_${i}`, `C${pad2(i)}`, `CAPTAIN ${pad2(i)}`, 'CPT']);
+      for (let i = 1; i <= 8; i++)  list.push([`FO_${i}`,  `F${pad2(i)}`, `FIRST OFFICER ${pad2(i)}`, 'FO']);
+      for (let i = 1; i <= 10; i++) list.push([`PUR_${i}`, `P${pad2(i)}`, `PURSER ${pad2(i)}`, 'PUR']);
+      for (let i = 1; i <= 24; i++) list.push([`CC_${i}`,  `K${pad2(i)}`, `CABIN CREW ${pad2(i)}`, 'CC']);
+      return list;
+    }
+
+    // Start with NO real flights (empty list; user can add manually, import Excel/CSV, or load fictional demo)
+    let RAW_FLIGHTS = [];
+    let RAW_CREW = buildAnonymousCrew();
+
+    // =========================================================================
+    // 2. DATA NORMALIZATION & DYNAMIC INDEXES
+    // =========================================================================
+
+    function parseHHMM(str) {
+      const parts = String(str || '00:00').trim().split(':').map(Number);
+      return (parts[0] || 0) * 60 + (parts[1] || 0);
+    }
+
+    function fmtMins(mins) {
+      const m = Math.max(0, Math.round(mins || 0));
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return `${String(h).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function getDec2026Dow(day) {
+      return new Date(2026, 11, day).getDay(); // Dec 1, 2026 = Tue (2)
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    let FLIGHTS = [];
+    let FLIGHTS_BY_ID = {};
+    let FLIGHTS_BY_DAY = {};
+
+    function normalizeFlightRecord(raw, fallbackId) {
+      const id = raw.id || fallbackId || `FLT_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const day = Math.min(31, Math.max(1, parseInt(raw.day, 10) || 1));
+      const dep = String(raw.dep || '08:00').slice(0, 5);
+      const arr = String(raw.arr || '12:00').slice(0, 5);
+      const depMins = parseHHMM(dep);
+      const arrMins = parseHHMM(arr);
+      const overnight = arrMins < depMins ? 1440 : 0;
+      const blockMins = Math.max(15, parseInt(raw.blockMins, 10) || Math.max(60, (arrMins + overnight - depMins)));
+      const absStart = (day - 1) * 1440 + depMins - 75; // 75m pre-flight check-in
+      const absEnd = (day - 1) * 1440 + arrMins + overnight + 30; // 30m post-flight
+      return {
+        id,
+        day,
+        acft: String(raw.acft || 'AC-01').trim().toUpperCase(),
+        flightNo: String(raw.flightNo || 'FL100').trim().toUpperCase(),
+        label: String(raw.label || 'HUB-DST-HUB').trim(),
+        dep,
+        arr,
+        blockMins,
+        absStart,
+        absEnd
+      };
+    }
+
+    function rebuildFlightIndexes(flightList) {
+      RAW_FLIGHTS = flightList.map((f, idx) => normalizeFlightRecord(f, `FLT_${idx + 1}`));
+      RAW_FLIGHTS.sort((a, b) => a.absStart - b.absStart);
+      FLIGHTS = RAW_FLIGHTS;
+      FLIGHTS_BY_ID = {};
+      FLIGHTS_BY_DAY = {};
+      for (let d = 1; d <= 31; d++) FLIGHTS_BY_DAY[d] = [];
+      FLIGHTS.forEach(f => {
+        FLIGHTS_BY_ID[f.id] = f;
+        FLIGHTS_BY_DAY[f.day].push(f);
+        if (!state.assignments[f.id]) {
+          state.assignments[f.id] = { CPT: null, FO: null, PUR: null, CC1: null, CC2: null, CC3: null };
+        }
+      });
+      // Prune orphaned assignments
+      Object.keys(state.assignments).forEach(fid => {
+        if (!FLIGHTS_BY_ID[fid]) delete state.assignments[fid];
+      });
+    }
+
+    let CREW = [];
+    let CREW_BY_ID = {};
+    let CREW_BY_RANK = { CPT: [], FO: [], PUR: [], CC: [] };
+
+    function rebuildCrewIndexes(rawList) {
+      RAW_CREW = rawList;
+      CREW = RAW_CREW.map(r => ({ id: r[0], code: r[1], name: r[2], rank: r[3] }));
+      CREW_BY_ID = {};
+      CREW_BY_RANK = { CPT: [], FO: [], PUR: [], CC: [] };
+      CREW.forEach(c => {
+        CREW_BY_ID[c.id] = c;
+        if (!CREW_BY_RANK[c.rank]) CREW_BY_RANK[c.rank] = [];
+        CREW_BY_RANK[c.rank].push(c);
+      });
+    }
+
+    // =========================================================================
+    // 3. STATE, RBAC, BIDIRECTIONAL BLOCK LIST & LOCAL STORAGE
+    // =========================================================================
+
+    const state = {
+      activeRole: 'manager',   // 'manager' | 'flight_officer' | 'cabin_officer'
+      activeTab: 'calendar',   // 'calendar' | 'matrix'
+      matrixFilter: 'ALL',     // 'ALL' | 'CPT' | 'FO' | 'PUR' | 'CC'
+      warningsOnly: false,
+      paintMode: null,
+      activeFlightId: null,
+      activeCell: null,        // { crewId, day }
+      activeProfileId: null,
+      assignments: {},         // flightId -> { CPT, FO, PUR, CC1, CC2, CC3 }
+      cellStatuses: {},        // `${crewId}_${day}` -> statusKey
+      blockList: {}            // crewId -> [blockedCrewId, ...] (bidirectional)
+    };
+
+    let pendingDeleteCrewId = null;
+    let pendingDeleteBrushKey = null;
+    let pendingDeleteFlightId = null;
+    let pendingClearAllFlights = false;
+
+    rebuildCrewIndexes(RAW_CREW);
+    rebuildFlightIndexes(RAW_FLIGHTS);
+
+    function canEditRank(rank) {
+      if (state.activeRole === 'manager') return true;
+      if (state.activeRole === 'flight_officer') return rank === 'CPT' || rank === 'FO';
+      if (state.activeRole === 'cabin_officer') return rank === 'PUR' || rank === 'CC';
+      return false;
+    }
+
+    function canEditSlot(slot) {
+      return canEditRank(SLOT_RANK[slot]);
+    }
+
+    function canManageFlights() {
+      return state.activeRole === 'manager' || state.activeRole === 'flight_officer';
+    }
+
+    function isBlockedPair(idA, idB) {
+      if (!idA || !idB || idA === idB) return false;
+      const listA = state.blockList[idA];
+      return Array.isArray(listA) && listA.includes(idB);
+    }
+
+    function addBlockPair(idA, idB) {
+      if (!idA || !idB || idA === idB) return false;
+      if (!CREW_BY_ID[idA] || !CREW_BY_ID[idB]) return false;
+      if (!Array.isArray(state.blockList[idA])) state.blockList[idA] = [];
+      if (!Array.isArray(state.blockList[idB])) state.blockList[idB] = [];
+      if (!state.blockList[idA].includes(idB)) state.blockList[idA].push(idB);
+      if (!state.blockList[idB].includes(idA)) state.blockList[idB].push(idA);
+      saveStateToStorage();
+      return true;
+    }
+
+    function removeBlockPair(idA, idB) {
+      if (Array.isArray(state.blockList[idA])) {
+        state.blockList[idA] = state.blockList[idA].filter(x => x !== idB);
+        if (state.blockList[idA].length === 0) delete state.blockList[idA];
+      }
+      if (Array.isArray(state.blockList[idB])) {
+        state.blockList[idB] = state.blockList[idB].filter(x => x !== idA);
+        if (state.blockList[idB].length === 0) delete state.blockList[idB];
+      }
+      saveStateToStorage();
+    }
+
+    function getFlightBlockConflicts(flightId) {
+      const asgn = state.assignments[flightId];
+      if (!asgn) return [];
+      const crewIds = SLOTS.map(s => asgn[s]).filter(Boolean);
+      const conflicts = [];
+      for (let i = 0; i < crewIds.length; i++) {
+        for (let j = i + 1; j < crewIds.length; j++) {
+          if (isBlockedPair(crewIds[i], crewIds[j])) {
+            conflicts.push([crewIds[i], crewIds[j]]);
+          }
+        }
+      }
+      return conflicts;
+    }
+
+    function saveStateToStorage() {
+      try {
+        const payload = {
+          rawCrew: RAW_CREW,
+          rawFlights: RAW_FLIGHTS,
+          assignments: state.assignments,
+          cellStatuses: state.cellStatuses,
+          blockList: state.blockList,
+          statusColors: STATUS_COLORS,
+          statusOrder: STATUS_ORDER
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        console.warn('Storage save skipped:', err);
+      }
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed.statusColors && typeof parsed.statusColors === 'object' && Array.isArray(parsed.statusOrder) && parsed.statusOrder.length > 0) {
+          STATUS_COLORS = parsed.statusColors;
+          STATUS_ORDER = parsed.statusOrder.filter(k => Boolean(STATUS_COLORS[k]));
+        }
+        if (Array.isArray(parsed.rawCrew) && parsed.rawCrew.length > 0) {
+          rebuildCrewIndexes(parsed.rawCrew);
+        }
+        state.assignments = {};
+        if (Array.isArray(parsed.rawFlights)) {
+          rebuildFlightIndexes(parsed.rawFlights);
+        }
+        if (parsed.assignments && typeof parsed.assignments === 'object') {
+          FLIGHTS.forEach(f => {
+            if (parsed.assignments[f.id]) {
+              SLOTS.forEach(s => {
+                const cid = parsed.assignments[f.id][s];
+                state.assignments[f.id][s] = (cid && CREW_BY_ID[cid]) ? cid : null;
+              });
+            }
+          });
+        }
+        state.cellStatuses = {};
+        if (parsed.cellStatuses && typeof parsed.cellStatuses === 'object') {
+          Object.entries(parsed.cellStatuses).forEach(([k, v]) => {
+            if (STATUS_COLORS[v]) state.cellStatuses[k] = v;
+          });
+        }
+        state.blockList = {};
+        if (parsed.blockList && typeof parsed.blockList === 'object') {
+          Object.entries(parsed.blockList).forEach(([idA, list]) => {
+            if (CREW_BY_ID[idA] && Array.isArray(list)) {
+              list.forEach(idB => {
+                if (CREW_BY_ID[idB] && idA !== idB) {
+                  if (!state.blockList[idA]) state.blockList[idA] = [];
+                  if (!state.blockList[idB]) state.blockList[idB] = [];
+                  if (!state.blockList[idA].includes(idB)) state.blockList[idA].push(idB);
+                  if (!state.blockList[idB].includes(idA)) state.blockList[idB].push(idA);
+                }
+              });
+            }
+          });
+        }
+        return true;
+      } catch (err) {
+        console.warn('Storage load failed:', err);
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 4. FTL & DUTY COMPLIANCE ENGINE
+    // =========================================================================
+
+    function buildCrewFlightMap() {
+      const map = {};
+      CREW.forEach(c => { map[c.id] = []; });
+      FLIGHTS.forEach(f => {
+        const asgn = state.assignments[f.id] || {};
+        SLOTS.forEach(slot => {
+          const cid = asgn[slot];
+          if (cid && map[cid]) map[cid].push(f);
+        });
+      });
+      Object.values(map).forEach(list => list.sort((a, b) => a.absStart - b.absStart));
+      return map;
+    }
+
+    function computeFTLMetrics(crewFlightMap) {
+      const metrics = {};
+      const crewBlockConflicts = {};
+      CREW.forEach(c => { crewBlockConflicts[c.id] = []; });
+
+      FLIGHTS.forEach(f => {
+        const conflicts = getFlightBlockConflicts(f.id);
+        conflicts.forEach(([idA, idB]) => {
+          const cA = CREW_BY_ID[idA];
+          const cB = CREW_BY_ID[idB];
+          if (cA && cB) {
+            crewBlockConflicts[idA].push(`Dec ${f.day} ${f.flightNo} paired with blocked ${cB.code}`);
+            crewBlockConflicts[idB].push(`Dec ${f.day} ${f.flightNo} paired with blocked ${cA.code}`);
+          }
+        });
+      });
+
+      CREW.forEach(c => {
+        const flights = crewFlightMap[c.id] || [];
+        const totalBlock = flights.reduce((s, f) => s + f.blockMins, 0);
+        const byDayBlock = new Array(32).fill(0);
+        const byDayDuty = new Array(32).fill(0);
+
+        flights.forEach(f => {
+          byDayBlock[f.day] += f.blockMins;
+          byDayDuty[f.day] += (f.blockMins + 105);
+        });
+
+        let sbyCount = 0;
+        let avlCount = 0;
+        let offCount = 0;
+        let consecAvl = 0;
+        let maxConsecAvl = 0;
+
+        for (let d = 1; d <= 31; d++) {
+          const st = state.cellStatuses[`${c.id}_${d}`];
+          if (st && STATUS_COLORS[st]) {
+            byDayDuty[d] += (Number(STATUS_COLORS[st].dutyMins) || 0);
+          }
+          if (st === 'SBY') sbyCount++;
+          if (st === 'AVL') {
+            avlCount++;
+            consecAvl++;
+            if (consecAvl > maxConsecAvl) maxConsecAvl = consecAvl;
+          } else {
+            consecAvl = 0;
+          }
+          if (st === 'LEGAL_OFF') offCount++;
+        }
+
+        const totalDuty = byDayDuty.reduce((a, b) => a + b, 0);
+
+        let peak7d = 0;
+        let peak7dDuty = 0;
+        for (let start = 1; start <= 25; start++) {
+          let sumB = 0;
+          let sumD = 0;
+          for (let d = start; d < start + 7; d++) {
+            sumB += byDayBlock[d];
+            sumD += byDayDuty[d];
+          }
+          if (sumB > peak7d) peak7d = sumB;
+          if (sumD > peak7dDuty) peak7dDuty = sumD;
+        }
+
+        let peak14dDuty = 0;
+        for (let start = 1; start <= 18; start++) {
+          let sumD = 0;
+          for (let d = start; d < start + 14; d++) sumD += byDayDuty[d];
+          if (sumD > peak14dDuty) peak14dDuty = sumD;
+        }
+
+        let peak28dDuty = 0;
+        for (let start = 1; start <= 4; start++) {
+          let sumD = 0;
+          for (let d = start; d < start + 28; d++) sumD += byDayDuty[d];
+          if (sumD > peak28dDuty) peak28dDuty = sumD;
+        }
+
+        let minRestViolation = false;
+        let overlapViolation = false;
+        for (let i = 1; i < flights.length; i++) {
+          const gap = flights[i].absStart - flights[i - 1].absEnd;
+          if (gap < 0) overlapViolation = true;
+          else if (gap < 480) minRestViolation = true;
+        }
+
+        let consecDays = 0;
+        let maxConsecDays = 0;
+        for (let d = 1; d <= 31; d++) {
+          const st = state.cellStatuses[`${c.id}_${d}`];
+          if (byDayBlock[d] > 0 || st === 'SBY') {
+            consecDays++;
+            if (consecDays > maxConsecDays) maxConsecDays = consecDays;
+          } else {
+            consecDays = 0;
+          }
+        }
+
+        const warnings = [];
+        if (totalBlock > 6000) warnings.push(`30d Block ${fmtMins(totalBlock)} > 100:00`);
+        if (peak7d > 2100) warnings.push(`7d Block ${fmtMins(peak7d)} > 35:00`);
+        if (peak7dDuty > 3600) warnings.push(`7d Duty ${fmtMins(peak7dDuty)} > 60:00`);
+        if (peak14dDuty > 6600) warnings.push(`14d Duty ${fmtMins(peak14dDuty)} > 110:00`);
+        if (peak28dDuty > 11400) warnings.push(`28d Duty ${fmtMins(peak28dDuty)} > 190:00`);
+        if (overlapViolation) warnings.push('Overlapping flight duties');
+        if (minRestViolation) warnings.push('Min 8h rest violated');
+        if (maxConsecDays >= 7) warnings.push(`${maxConsecDays} consecutive duty days (no day off in 7d)`);
+        if (maxConsecAvl > 5) warnings.push(`${maxConsecAvl} consecutive AVL days (> 5d limit)`);
+        if (crewBlockConflicts[c.id].length > 0) {
+          warnings.push(`Block List Conflict (${crewBlockConflicts[c.id].length})`);
+        }
+
+        metrics[c.id] = {
+          totalBlock,
+          totalDuty,
+          peak7d,
+          peak7dDuty,
+          peak14dDuty,
+          peak28dDuty,
+          sbyCount,
+          avlCount,
+          offCount,
+          flightCount: flights.length,
+          blockConflicts: crewBlockConflicts[c.id],
+          warnings,
+          isLegal: warnings.length === 0
+        };
+      });
+
+      return metrics;
+    }
+
+    // =========================================================================
+    // 5. ONE-CLICK RANDOMIZATION (FTL + BLOCK LIST + STANDBY)
+    // =========================================================================
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+      }
+      return a;
+    }
+
+    function randomizeMonth() {
+      if (FLIGHTS.length === 0) {
+        showToast('Add or import flights first before randomizing the month.', 'error');
+        openFlightsModal();
+        return;
+      }
+
+      const targetSlots = SLOTS.filter(s => canEditSlot(s));
+      const targetRanks = new Set(targetSlots.map(s => SLOT_RANK[s]));
+
+      FLIGHTS.forEach(f => {
+        targetSlots.forEach(s => { state.assignments[f.id][s] = null; });
+      });
+      CREW.forEach(c => {
+        if (!targetRanks.has(c.rank)) return;
+        for (let d = 1; d <= 31; d++) {
+          const key = `${c.id}_${d}`;
+          if (state.cellStatuses[key] === 'LEGAL_OFF' || state.cellStatuses[key] === 'SBY') {
+            delete state.cellStatuses[key];
+          }
+        }
+      });
+
+      if (STATUS_COLORS.LEGAL_OFF) {
+        CREW.forEach((c, idx) => {
+          if (!targetRanks.has(c.rank)) return;
+          const offset = (idx + Math.floor(Math.random() * 7)) % 7;
+          for (let w = 0; w < 5; w++) {
+            const offDay = w * 7 + offset + 1;
+            if (offDay >= 1 && offDay <= 31) {
+              const key = `${c.id}_${offDay}`;
+              if (!state.cellStatuses[key]) state.cellStatuses[key] = 'LEGAL_OFF';
+            }
+          }
+        });
+      }
+
+      const tracker = {};
+      CREW.forEach(c => {
+        tracker[c.id] = {
+          totalBlock: 0,
+          dayBlock: new Array(32).fill(0),
+          dayDuty: new Array(32).fill(0),
+          lastEnd: -99999,
+          assignedDays: new Set()
+        };
+      });
+
+      const sortedFlights = FLIGHTS.slice().sort((a, b) => a.absStart - b.absStart);
+
+      function rolling7dWith(tr, day, addMins) {
+        let peak = 0;
+        const minStart = Math.max(1, day - 6);
+        const maxStart = Math.min(25, day);
+        for (let s = minStart; s <= maxStart; s++) {
+          let sum = 0;
+          for (let d = s; d < s + 7; d++) sum += tr.dayBlock[d] + (d === day ? addMins : 0);
+          if (sum > peak) peak = sum;
+        }
+        return peak;
+      }
+
+      function rollingDutyWith(tr, day, addDutyMins, windowDays) {
+        let peak = 0;
+        const minStart = Math.max(1, day - windowDays + 1);
+        const maxStart = Math.min(32 - windowDays, day);
+        for (let s = minStart; s <= maxStart; s++) {
+          let sum = 0;
+          for (let d = s; d < s + windowDays; d++) sum += tr.dayDuty[d] + (d === day ? addDutyMins : 0);
+          if (sum > peak) peak = sum;
+        }
+        return peak;
+      }
+
+      function wouldViolateConsec(tr, day) {
+        let run = 1;
+        for (let d = day - 1; d >= 1 && tr.assignedDays.has(d); d--) run++;
+        for (let d = day + 1; d <= 31 && tr.assignedDays.has(d); d++) run++;
+        return run >= 7;
+      }
+
+      function conflictsWithFlightCrew(candidateId, usedSet) {
+        for (const otherId of usedSet) {
+          if (isBlockedPair(candidateId, otherId)) return true;
+        }
+        return false;
+      }
+
+      sortedFlights.forEach(f => {
+        const usedOnFlight = new Set(Object.values(state.assignments[f.id]).filter(Boolean));
+        const flightDutyMins = f.blockMins + 105;
+
+        targetSlots.forEach(slot => {
+          const rank = SLOT_RANK[slot];
+          const pool = shuffleArray(CREW_BY_RANK[rank] || []);
+          if (pool.length === 0) return;
+
+          let candidates = pool.filter(c => {
+            if (usedOnFlight.has(c.id)) return false;
+            if (conflictsWithFlightCrew(c.id, usedOnFlight)) return false;
+            const st = state.cellStatuses[`${c.id}_${f.day}`];
+            if (st && STATUS_COLORS[st] && STATUS_COLORS[st].blocksFlight) return false;
+            const tr = tracker[c.id];
+            if (tr.assignedDays.has(f.day)) return false;
+            if (f.absStart - tr.lastEnd < 480) return false;
+            if (tr.totalBlock + f.blockMins > 6000) return false;
+            if (rolling7dWith(tr, f.day, f.blockMins) > 2100) return false;
+            if (rollingDutyWith(tr, f.day, flightDutyMins, 7) > 3600) return false;
+            if (rollingDutyWith(tr, f.day, flightDutyMins, 14) > 6600) return false;
+            if (rollingDutyWith(tr, f.day, flightDutyMins, 28) > 11400) return false;
+            if (wouldViolateConsec(tr, f.day)) return false;
+            return true;
+          });
+
+          if (candidates.length === 0) {
+            candidates = pool.filter(c => {
+              if (usedOnFlight.has(c.id)) return false;
+              if (conflictsWithFlightCrew(c.id, usedOnFlight)) return false;
+              const st = state.cellStatuses[`${c.id}_${f.day}`];
+              if (st && STATUS_COLORS[st] && STATUS_COLORS[st].blocksFlight) return false;
+              const tr = tracker[c.id];
+              if (f.absStart - tr.lastEnd < 480) return false;
+              if (tr.totalBlock + f.blockMins > 6000) return false;
+              return true;
+            });
+          }
+
+          if (candidates.length === 0) {
+            candidates = pool.filter(c => !usedOnFlight.has(c.id) && !conflictsWithFlightCrew(c.id, usedOnFlight) && (f.absStart - tracker[c.id].lastEnd >= 0));
+          }
+
+          if (candidates.length === 0) {
+            candidates = pool.filter(c => !usedOnFlight.has(c.id) && (f.absStart - tracker[c.id].lastEnd >= 0));
+          }
+
+          if (candidates.length > 0) {
+            candidates.sort((a, b) => (tracker[a.id].totalBlock + Math.random() * 240) - (tracker[b.id].totalBlock + Math.random() * 240));
+            const chosen = candidates[0];
+            state.assignments[f.id][slot] = chosen.id;
+            usedOnFlight.add(chosen.id);
+            const tr = tracker[chosen.id];
+            tr.totalBlock += f.blockMins;
+            tr.dayBlock[f.day] += f.blockMins;
+            tr.dayDuty[f.day] += flightDutyMins;
+            tr.lastEnd = Math.max(tr.lastEnd, f.absEnd);
+            tr.assignedDays.add(f.day);
+          }
+        });
+      });
+
+      const sbyQuota = { CPT: 1, FO: 1, PUR: 1, CC: 2 };
+      const sbyTotals = {};
+      CREW.forEach(c => { sbyTotals[c.id] = 0; });
+      const sbyDutyMins = STATUS_COLORS.SBY ? (Number(STATUS_COLORS.SBY.dutyMins) || 0) : 180;
+
+      if (STATUS_COLORS.SBY) {
+        for (let d = 1; d <= 31; d++) {
+          ['CPT', 'FO', 'PUR', 'CC'].forEach(rank => {
+            if (!targetRanks.has(rank)) return;
+            const needed = sbyQuota[rank];
+            const pool = shuffleArray(CREW_BY_RANK[rank] || []).filter(c => {
+              const key = `${c.id}_${d}`;
+              if (state.cellStatuses[key]) return false;
+              const tr = tracker[c.id];
+              if (tr.assignedDays.has(d)) return false;
+              if (wouldViolateConsec(tr, d)) return false;
+              if (rollingDutyWith(tr, d, sbyDutyMins, 7) > 3600) return false;
+              return true;
+            });
+            pool.sort((a, b) => (sbyTotals[a.id] - sbyTotals[b.id]) || (tracker[a.id].totalBlock - tracker[b.id].totalBlock));
+            for (let i = 0; i < Math.min(needed, pool.length); i++) {
+              const chosen = pool[i];
+              state.cellStatuses[`${chosen.id}_${d}`] = 'SBY';
+              sbyTotals[chosen.id]++;
+              tracker[chosen.id].dayDuty[d] += sbyDutyMins;
+              tracker[chosen.id].assignedDays.add(d);
+            }
+          });
+        }
+      }
+
+      saveStateToStorage();
+      renderAll();
+      showToast(`Randomized ${FLIGHTS.length} flights, Legal Off & Daily Standby.`, 'success');
+    }
+
+    // =========================================================================
+    // 6. CORE UI RENDERING (HEADER, KPIs, CALENDAR, EXCEL MATRIX)
+    // =========================================================================
+
+    function setRole(role) {
+      state.activeRole = role;
+      renderAll();
+      const labels = {
+        manager: 'Rostering Manager (Full Access)',
+        flight_officer: 'Flight Crew Officer (Edit CPT/FO & Flights)',
+        cabin_officer: 'Cabin Crew Officer (Edit PUR/CC & Brushes)'
+      };
+      showToast(`Switched role to ${labels[role] || role}`, 'info');
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      const calBtn = document.getElementById('tab-calendar');
+      const matBtn = document.getElementById('tab-matrix');
+      const calView = document.getElementById('view-calendar');
+      const matView = document.getElementById('view-matrix');
+
+      if (tab === 'calendar') {
+        calBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-[#0F172A] text-white shadow';
+        matBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        calView.classList.remove('hidden');
+        matView.classList.add('hidden');
+      } else {
+        matBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-[#0F172A] text-white shadow';
+        calBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        matView.classList.remove('hidden');
+        calView.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function setMatrixFilter(rank) {
+      state.matrixFilter = rank;
+      renderMatrix();
+    }
+
+    function toggleWarningsOnly(checked) {
+      state.warningsOnly = checked;
+      renderMatrix();
+    }
+
+    function setPaintMode(statusKey) {
+      state.paintMode = (state.paintMode === statusKey) ? null : statusKey;
+      renderPaintPalette();
+    }
+
+    function renderRoleBanner() {
+      const el = document.getElementById('role-banner-text');
+      if (state.activeRole === 'manager') {
+        el.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">MANAGER</span> <span>Full control: Edit all crew, flights, brushes, block lists &amp; delete crew.</span>`;
+      } else if (state.activeRole === 'flight_officer') {
+        el.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold">FLIGHT CREW OFFICER</span> <span>Can edit Captains, First Officers &amp; Flights. Cabin Crew is view-only.</span>`;
+      } else {
+        el.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">CABIN CREW OFFICER</span> <span>Can edit Pursers, Cabin Crew &amp; Brushes. Pilots &amp; Flights are view-only.</span>`;
+      }
+    }
+
+    function renderKPIs(metrics) {
+      let coveredFlights = 0;
+      let filledSlots = 0;
+      const totalSlots = FLIGHTS.length * SLOTS.length;
+
+      FLIGHTS.forEach(f => {
+        const asgn = state.assignments[f.id] || {};
+        const count = SLOTS.filter(s => Boolean(asgn[s])).length;
+        filledSlots += count;
+        if (count === SLOTS.length) coveredFlights++;
+      });
+
+      const pct = totalSlots > 0 ? Math.round((filledSlots / totalSlots) * 100) : 0;
+      document.getElementById('kpi-flights').textContent = `${coveredFlights} / ${FLIGHTS.length}`;
+      document.getElementById('kpi-slots').textContent = `${pct}% slots`;
+
+      document.getElementById('kpi-crew-total').textContent = String(CREW.length);
+      document.getElementById('kpi-crew-breakdown').textContent =
+        `${CREW_BY_RANK.CPT.length} CPT • ${CREW_BY_RANK.FO.length} FO • ${CREW_BY_RANK.PUR.length} PUR • ${CREW_BY_RANK.CC.length} CC`;
+
+      let legalCount = 0;
+      let warningTotal = 0;
+      let sbyTotal = 0;
+      CREW.forEach(c => {
+        const m = metrics[c.id];
+        if (m) {
+          if (m.isLegal) legalCount++;
+          warningTotal += m.warnings.length;
+          sbyTotal += m.sbyCount;
+        }
+      });
+
+      const legalPct = CREW.length > 0 ? Math.round((legalCount / CREW.length) * 100) : 100;
+      const legalEl = document.getElementById('kpi-legal');
+      legalEl.textContent = `${legalPct}%`;
+      legalEl.className = `text-2xl font-extrabold ${legalPct === 100 ? 'text-emerald-600' : 'text-amber-600'}`;
+      document.getElementById('kpi-warnings').textContent = `${warningTotal} warning${warningTotal === 1 ? '' : 's'}`;
+
+      let uniquePairs = 0;
+      Object.values(state.blockList).forEach(arr => { uniquePairs += (arr ? arr.length : 0); });
+      uniquePairs = Math.floor(uniquePairs / 2);
+
+      document.getElementById('kpi-sby').textContent = `${sbyTotal} SBY`;
+      document.getElementById('kpi-blocks').textContent = `${uniquePairs} blocked pair${uniquePairs === 1 ? '' : 's'}`;
+
+      const emptyBanner = document.getElementById('empty-flights-banner');
+      if (FLIGHTS.length === 0) emptyBanner.classList.remove('hidden');
+      else emptyBanner.classList.add('hidden');
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById('calendar-grid');
+      if (!grid) return;
+      const cells = [];
+
+      // Dec 1, 2026 is Tuesday => 1 leading empty cell (Monday)
+      cells.push(`<div class="bg-slate-50 min-h-[120px] p-2 text-[11px] text-slate-300 font-bold">Nov 30</div>`);
+
+      for (let day = 1; day <= 31; day++) {
+        const dayFlights = FLIGHTS_BY_DAY[day] || [];
+        const addBtn = canManageFlights()
+          ? `<button type="button" onclick="openFlightsModal(${day})" title="Add flight on Dec ${day}" class="w-5 h-5 rounded-md bg-slate-200 hover:bg-cyan-500 hover:text-slate-950 text-slate-700 font-extrabold text-xs flex items-center justify-center transition">+</button>`
+          : '';
+
+        const cardsHtml = dayFlights.map(f => {
+          const asgn = state.assignments[f.id] || {};
+          const cpt = asgn.CPT && CREW_BY_ID[asgn.CPT] ? CREW_BY_ID[asgn.CPT].code : '---';
+          const fo  = asgn.FO  && CREW_BY_ID[asgn.FO]  ? CREW_BY_ID[asgn.FO].code  : '---';
+          const pur = asgn.PUR && CREW_BY_ID[asgn.PUR] ? CREW_BY_ID[asgn.PUR].code : '---';
+          const ccCount = ['CC1', 'CC2', 'CC3'].filter(s => Boolean(asgn[s])).length;
+          const conflicts = getFlightBlockConflicts(f.id);
+          const isAltAcft = f.acft.endsWith('2') || f.acft.endsWith('B') || f.acft.endsWith('C');
+          const acftBadge = isAltAcft ? 'bg-indigo-100 text-indigo-800' : 'bg-sky-100 text-sky-800';
+          const borderCls = conflicts.length > 0 ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-white hover:border-cyan-400';
+
+          return `
+            <button type="button" onclick="openFlightModal('${f.id}')" class="w-full text-left p-1.5 rounded-lg border ${borderCls} shadow-2xs transition group">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[10px] font-extrabold text-slate-900 truncate">${escapeHtml(f.flightNo)}</span>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${acftBadge}">${escapeHtml(f.acft)}</span>
+              </div>
+              <div class="text-[10px] font-semibold text-slate-600 truncate mt-0.5">${escapeHtml(f.label)}</div>
+              <div class="flex items-center justify-between text-[9px] font-mono text-slate-500 mt-1">
+                <span>${f.dep}-${f.arr}</span>
+                <span>${cpt}/${fo} • ${pur}+${ccCount}</span>
+              </div>
+              ${conflicts.length > 0 ? `<div class="text-[9px] font-extrabold text-rose-600 mt-0.5">⛔ BLOCKED PAIR</div>` : ''}
+            </button>
+          `;
+        }).join('');
+
+        cells.push(`
+          <div class="bg-white min-h-[130px] p-2 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800">Dec ${day}</span>
+              <div class="flex items-center gap-1">
+                ${dayFlights.length > 0 ? `<span class="text-[10px] font-bold text-slate-400">${dayFlights.length} flt</span>` : ''}
+                ${addBtn}
+              </div>
+            </div>
+            <div class="space-y-1.5">${cardsHtml || `<div class="text-[10px] text-slate-300 italic pt-2">No flights</div>`}</div>
+          </div>
+        `);
+      }
+
+      // Trailing empty cells to complete 5-week grid (35 cells)
+      while (cells.length % 7 !== 0) {
+        cells.push(`<div class="bg-slate-50 min-h-[120px] p-2 text-[11px] text-slate-300 font-bold">Jan</div>`);
+      }
+
+      grid.innerHTML = cells.join('');
+    }
+
+    function renderPaintPalette() {
+      const wrap = document.getElementById('paint-palette');
+      const exitBtn = document.getElementById('paint-off-btn');
+      if (!wrap) return;
+
+      wrap.innerHTML = STATUS_ORDER.map(key => {
+        const s = STATUS_COLORS[key];
+        if (!s) return '';
+        const active = state.paintMode === key;
+        const ring = active ? 'ring-2 ring-offset-1 ring-slate-900 scale-105' : 'opacity-90 hover:opacity-100';
+        return `
+          <button type="button" onclick="setPaintMode('${key}')"
+            style="background:${s.bg}; color:${s.text};"
+            class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold shadow-2xs transition ${ring}">
+            ${escapeHtml(s.short)}
+          </button>
+        `;
+      }).join('');
+
+      if (state.paintMode) exitBtn.classList.remove('hidden');
+      else exitBtn.classList.add('hidden');
+    }
+
+    function renderMatrix(metricsArg, crewFlightMapArg) {
+      const crewFlightMap = crewFlightMapArg || buildCrewFlightMap();
+      const metrics = metricsArg || computeFTLMetrics(crewFlightMap);
+
+      // Rank Filter Pills
+      const filterWrap = document.getElementById('matrix-rank-filters');
+      const filters = [
+        { key: 'ALL', label: `All (${CREW.length})` },
+        { key: 'CPT', label: `Captains (${CREW_BY_RANK.CPT.length})` },
+        { key: 'FO',  label: `FOs (${CREW_BY_RANK.FO.length})` },
+        { key: 'PUR', label: `Pursers (${CREW_BY_RANK.PUR.length})` },
+        { key: 'CC',  label: `Cabin Crew (${CREW_BY_RANK.CC.length})` }
+      ];
+      filterWrap.innerHTML = filters.map(f => {
+        const active = state.matrixFilter === f.key;
+        const cls = active
+          ? 'bg-[#0F172A] text-white'
+          : 'bg-slate-100 hover:bg-slate-200 text-slate-700';
+        return `<button type="button" onclick="setMatrixFilter('${f.key}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${cls}">${f.label}</button>`;
+      }).join('');
+
+      // Table Head
+      const head = document.getElementById('matrix-head');
+      let dayColsHtml = '';
+      for (let d = 1; d <= 31; d++) {
+        const dow = DOW_SHORT[getDec2026Dow(d)];
+        const isWknd = dow === 'FRI' || dow === 'SAT';
+        dayColsHtml += `
+          <th class="px-1.5 py-2 text-center border-l border-slate-700 min-w-[72px] ${isWknd ? 'bg-slate-800' : ''}">
+            <div class="text-[9px] text-slate-400 font-bold">${dow}</div>
+            <div class="text-xs font-extrabold">${d}</div>
+          </th>`;
+      }
+      head.innerHTML = `
+        <tr>
+          <th class="sticky-col-1 bg-slate-900 px-3 py-2 text-left min-w-[170px] border-r border-slate-700">Crew Member</th>
+          <th class="sticky-col-2 bg-slate-900 px-2 py-2 text-center min-w-[52px] border-r border-slate-700">Code</th>
+          <th class="sticky-col-3 bg-slate-900 px-2 py-2 text-center min-w-[58px] border-r border-slate-700">Block</th>
+          <th class="sticky-col-4 bg-slate-900 px-2 py-2 text-center min-w-[58px] border-r border-slate-700">Duty</th>
+          <th class="sticky-col-5 bg-slate-900 px-2 py-2 text-center min-w-[66px] border-r border-slate-700">FTL</th>
+          ${dayColsHtml}
+        </tr>
+      `;
+
+      // Filter Crew Rows
+      const q = (document.getElementById('matrix-search')?.value || '').trim().toLowerCase();
+      const filtered = CREW.filter(c => {
+        if (state.matrixFilter !== 'ALL' && c.rank !== state.matrixFilter) return false;
+        if (q && !c.name.toLowerCase().includes(q) && !c.code.toLowerCase().includes(q)) return false;
+        if (state.warningsOnly && metrics[c.id]?.isLegal) return false;
+        return true;
+      });
+
+      const body = document.getElementById('matrix-body');
+      if (filtered.length === 0) {
+        body.innerHTML = `<tr><td colspan="36" class="p-8 text-center text-slate-400 font-semibold">No crew members match the current filter.</td></tr>`;
+        return;
+      }
+
+      body.innerHTML = filtered.map(c => {
+        const m = metrics[c.id];
+        const editable = canEditRank(c.rank);
+        const rankBadge = RANK_META[c.rank]?.badge || 'bg-slate-100 text-slate-700';
+        const blockCount = (state.blockList[c.id] || []).length;
+
+        const flightsByDay = {};
+        (crewFlightMap[c.id] || []).forEach(f => {
+          if (!flightsByDay[f.day]) flightsByDay[f.day] = [];
+          flightsByDay[f.day].push(f);
+        });
+
+        let cellsHtml = '';
+        for (let d = 1; d <= 31; d++) {
+          const stKey = state.cellStatuses[`${c.id}_${d}`];
+          const st = stKey ? STATUS_COLORS[stKey] : null;
+          const dayFlts = flightsByDay[d] || [];
+
+          let styleAttr = '';
+          let content = '';
+          if (st) {
+            styleAttr = `style="background:${st.bg}; color:${st.text};"`;
+          }
+
+          if (dayFlts.length > 0) {
+            const fltText = dayFlts.map(f => `<div class="font-extrabold truncate leading-tight">${escapeHtml(f.flightNo)}</div><div class="text-[9px] opacity-85 truncate">${escapeHtml(f.dep)}</div>`).join('');
+            const tag = st ? `<div class="text-[8px] font-black uppercase tracking-wider opacity-90">${escapeHtml(st.short)}</div>` : '';
+            content = `${tag}${fltText}`;
+          } else if (st) {
+            content = `<div class="font-extrabold text-[10px] tracking-tight">${escapeHtml(st.short)}</div>`;
+          } else {
+            content = `<span class="text-slate-200">·</span>`;
+          }
+
+          const cursor = editable ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-cyan-500' : 'cursor-default opacity-80';
+          cellsHtml += `
+            <td onclick="handleMatrixCellClick('${c.id}', ${d})" ${styleAttr}
+              class="px-1 py-1.5 text-center border-l border-b border-slate-200 align-middle max-w-[82px] ${cursor}">
+              ${content}
+            </td>`;
+        }
+
+        const ftlBadge = m.isLegal
+          ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">OK</span>`
+          : `<span title="${escapeHtml(m.warnings.join(' | '))}" class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 font-extrabold text-[10px] cursor-help">⚠ ${m.warnings.length}</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="sticky-col-1 bg-white px-2.5 py-1.5 border-r border-b border-slate-200">
+              <div class="flex items-center justify-between gap-1.5">
+                <button type="button" onclick="openProfileModal('${c.id}')" class="text-left font-bold text-slate-900 hover:text-cyan-700 truncate max-w-[115px]" title="Open Profile &amp; Block List">
+                  ${escapeHtml(c.name)}
+                </button>
+                <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded ${rankBadge}">${c.rank}</span>
+              </div>
+              ${blockCount > 0 ? `<div class="text-[9px] font-bold text-rose-600 mt-0.5">⛔ ${blockCount} blocked</div>` : ''}
+            </td>
+            <td class="sticky-col-2 bg-white px-2 py-1.5 text-center font-mono font-bold text-slate-700 border-r border-b border-slate-200">${escapeHtml(c.code)}</td>
+            <td class="sticky-col-3 bg-white px-2 py-1.5 text-center font-mono font-bold ${m.totalBlock > 6000 ? 'text-rose-600' : 'text-slate-800'} border-r border-b border-slate-200">${fmtMins(m.totalBlock)}</td>
+            <td class="sticky-col-4 bg-white px-2 py-1.5 text-center font-mono font-semibold ${m.peak28dDuty > 11400 ? 'text-rose-600' : 'text-slate-600'} border-r border-b border-slate-200">${fmtMins(m.totalDuty)}</td>
+            <td class="sticky-col-5 bg-white px-2 py-1.5 text-center border-r border-b border-slate-200">${ftlBadge}</td>
+            ${cellsHtml}
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      const crewFlightMap = buildCrewFlightMap();
+      const metrics = computeFTLMetrics(crewFlightMap);
+      renderRoleBanner();
+      renderKPIs(metrics);
+      renderPaintPalette();
+      if (state.activeTab === 'calendar') renderCalendar();
+      else renderMatrix(metrics, crewFlightMap);
+    }
+
+    // =========================================================================
+    // 7. FLIGHT CREW EDITOR MODAL & CELL EDITOR / DEPENDENT SWAP MODAL
+    // =========================================================================
+
+    function openFlightModal(flightId) {
+      const f = FLIGHTS_BY_ID[flightId];
+      if (!f) return;
+      state.activeFlightId = flightId;
+      document.getElementById('fm-flightno').textContent = f.flightNo;
+      document.getElementById('fm-route').textContent = f.label;
+      document.getElementById('fm-meta').textContent = `Dec ${f.day}, 2026 (${DOW_SHORT[getDec2026Dow(f.day)]}) • ${f.acft} • ${f.dep} - ${f.arr} • Block ${fmtMins(f.blockMins)}`;
+      renderFlightModalSlots();
+      document.getElementById('flight-modal').classList.remove('hidden');
+    }
+
+    function closeFlightModal() {
+      state.activeFlightId = null;
+      document.getElementById('flight-modal').classList.add('hidden');
+    }
+
+    function editActiveFlightDetails() {
+      const fid = state.activeFlightId;
+      closeFlightModal();
+      openFlightsModal();
+      if (fid) startEditFlight(fid);
+    }
+
+    function renderFlightModalSlots() {
+      const f = FLIGHTS_BY_ID[state.activeFlightId];
+      if (!f) return;
+      const asgn = state.assignments[f.id] || {};
+      const conflicts = getFlightBlockConflicts(f.id);
+      const banner = document.getElementById('fm-conflict-banner');
+
+      if (conflicts.length > 0) {
+        const pairs = conflicts.map(([a, b]) => `${CREW_BY_ID[a]?.code || a} ⛔ ${CREW_BY_ID[b]?.code || b}`).join(', ');
+        banner.textContent = `⛔ BLOCK LIST CONFLICT DETECTED: ${pairs}`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      const assignedIds = SLOTS.map(s => asgn[s]).filter(Boolean);
+
+      function renderSlotRow(slot) {
+        const rank = SLOT_RANK[slot];
+        const editable = canEditSlot(slot);
+        const currentId = asgn[slot] || '';
+        const pool = CREW_BY_RANK[rank] || [];
+
+        const options = [`<option value="">-- Unassigned --</option>`].concat(
+          pool.map(c => {
+            const blockedWithOthers = assignedIds.some(oid => oid !== currentId && isBlockedPair(c.id, oid));
+            const st = state.cellStatuses[`${c.id}_${f.day}`];
+            const tag = [
+              blockedWithOthers ? '⛔ BLOCKED' : '',
+              st && STATUS_COLORS[st] ? `[${STATUS_COLORS[st].short}]` : ''
+            ].filter(Boolean).join(' ');
+            return `<option value="${c.id}" ${c.id === currentId ? 'selected' : ''}>${escapeHtml(c.code)} — ${escapeHtml(c.name)} ${tag}</option>`;
+          })
+        ).join('');
+
+        return `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <span class="text-xs font-bold text-slate-700 w-32 shrink-0">${SLOT_LABELS[slot]}</span>
+            <select ${editable ? '' : 'disabled'} onchange="assignFlightSlot('${f.id}', '${slot}', this.value)"
+              class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white disabled:bg-slate-100 disabled:text-slate-500">
+              ${options}
+            </select>
+          </div>
+        `;
+      }
+
+      document.getElementById('fm-flight-crew-slots').innerHTML = ['CPT', 'FO'].map(renderSlotRow).join('');
+      document.getElementById('fm-cabin-crew-slots').innerHTML = ['PUR', 'CC1', 'CC2', 'CC3'].map(renderSlotRow).join('');
+    }
+
+    function assignFlightSlot(flightId, slot, crewId) {
+      if (!canEditSlot(slot)) return;
+      state.assignments[flightId][slot] = crewId || null;
+      saveStateToStorage();
+      renderFlightModalSlots();
+      renderAll();
+    }
+
+    function handleMatrixCellClick(crewId, day) {
+      const c = CREW_BY_ID[crewId];
+      if (!c) return;
+      if (!canEditRank(c.rank)) {
+        showToast(`Read-only: Your role cannot edit ${RANK_META[c.rank].label}.`, 'error');
+        return;
+      }
+
+      if (state.paintMode && STATUS_COLORS[state.paintMode]) {
+        const key = `${crewId}_${day}`;
+        const brush = STATUS_COLORS[state.paintMode];
+        if (state.cellStatuses[key] === state.paintMode) {
+          delete state.cellStatuses[key];
+        } else {
+          state.cellStatuses[key] = state.paintMode;
+          if (brush.blocksFlight) {
+            (FLIGHTS_BY_DAY[day] || []).forEach(f => {
+              SLOTS.forEach(s => {
+                if (state.assignments[f.id][s] === crewId) state.assignments[f.id][s] = null;
+              });
+            });
+          }
+        }
+        saveStateToStorage();
+        renderAll();
+        return;
+      }
+
+      openCellModal(crewId, day);
+    }
+
+    function openCellModal(crewId, day) {
+      const c = CREW_BY_ID[crewId];
+      if (!c) return;
+      state.activeCell = { crewId, day };
+      document.getElementById('cm-title').textContent = `${c.name} (${c.code}) — Dec ${day}, 2026`;
+      document.getElementById('cm-subtitle').textContent = `${RANK_META[c.rank].label} • Assign flight, apply brush status, or swap duty`;
+      document.getElementById('cm-profile-btn').onclick = () => { closeCellModal(); openProfileModal(crewId); };
+      renderCellModalBody();
+      document.getElementById('cell-modal').classList.remove('hidden');
+    }
+
+    function closeCellModal() {
+      state.activeCell = null;
+      document.getElementById('cell-modal').classList.add('hidden');
+    }
+
+    function renderCellModalBody() {
+      if (!state.activeCell) return;
+      const { crewId, day } = state.activeCell;
+      const c = CREW_BY_ID[crewId];
+      const key = `${crewId}_${day}`;
+      const currentSt = state.cellStatuses[key] || null;
+      const dayFlights = FLIGHTS_BY_DAY[day] || [];
+
+      const assignedFlights = dayFlights.filter(f => SLOTS.some(s => state.assignments[f.id][s] === crewId));
+      const sameRankPeers = (CREW_BY_RANK[c.rank] || []).filter(p => p.id !== crewId);
+
+      // 1. Flight Assignment section
+      const flightRows = dayFlights.length === 0
+        ? `<p class="text-xs text-slate-400 italic">No flights scheduled on Dec ${day}.</p>`
+        : dayFlights.map(f => {
+            const isAssigned = SLOTS.some(s => state.assignments[f.id][s] === crewId);
+            const btn = isAssigned
+              ? `<button onclick="unassignCrewFromFlight('${crewId}', '${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-bold">Remove</button>`
+              : `<button onclick="assignCrewToFlight('${crewId}', '${f.id}')" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold">Assign</button>`;
+            return `
+              <div class="flex items-center justify-between p-2 rounded-xl border ${isAssigned ? 'border-cyan-400 bg-cyan-50/60' : 'border-slate-200 bg-slate-50'}">
+                <div>
+                  <div class="text-xs font-extrabold text-slate-900">${escapeHtml(f.flightNo)} • ${escapeHtml(f.label)}</div>
+                  <div class="text-[10px] text-slate-500">${escapeHtml(f.acft)} • ${f.dep}-${f.arr} (${fmtMins(f.blockMins)})</div>
+                </div>
+                ${btn}
+              </div>`;
+          }).join('');
+
+      // 2. Brush / Color Status section
+      const brushBtns = STATUS_ORDER.map(k => {
+        const s = STATUS_COLORS[k];
+        if (!s) return '';
+        const active = currentSt === k;
+        return `
+          <button type="button" onclick="setCellStatus('${crewId}', ${day}, '${k}')"
+            style="background:${s.bg}; color:${s.text};"
+            class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold transition ${active ? 'ring-2 ring-offset-1 ring-slate-900' : 'opacity-85 hover:opacity-100'}">
+            ${escapeHtml(s.label)}
+          </button>`;
+      }).join('');
+
+      // 3. Dependent Swap section
+      const swapOptions = sameRankPeers.map(p => `<option value="${p.id}">${escapeHtml(p.code)} — ${escapeHtml(p.name)}</option>`).join('');
+
+      document.getElementById('cm-body').innerHTML = `
+        <div class="space-y-2">
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Flights on Dec ${day}</h4>
+          <div class="space-y-1.5">${flightRows}</div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Color / Brush Status</h4>
+            ${currentSt ? `<button onclick="setCellStatus('${crewId}', ${day}, null)" class="text-[11px] font-bold text-rose-600 hover:underline">Clear Status</button>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-1.5">${brushBtns}</div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-100">
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Swap Dec ${day} Duty With Peer (${c.rank})</h4>
+          <div class="flex items-center gap-2">
+            <select id="swap-peer-select" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              ${swapOptions || '<option value="">No peers available</option>'}
+            </select>
+            <button type="button" onclick="swapDayDuty('${crewId}', ${day})" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Swap</button>
+          </div>
+          <p class="text-[10px] text-slate-400">Swaps both flight assignments and brush status on Dec ${day} between the two ${RANK_META[c.rank].label}s.</p>
+        </div>
+      `;
+    }
+
+    function assignCrewToFlight(crewId, flightId) {
+      const c = CREW_BY_ID[crewId];
+      const f = FLIGHTS_BY_ID[flightId];
+      if (!c || !f) return;
+      const validSlots = SLOTS.filter(s => SLOT_RANK[s] === c.rank);
+      let targetSlot = validSlots.find(s => !state.assignments[flightId][s]);
+      if (!targetSlot) targetSlot = validSlots[0];
+      state.assignments[flightId][targetSlot] = crewId;
+      const stKey = state.cellStatuses[`${crewId}_${f.day}`];
+      if (stKey && STATUS_COLORS[stKey]?.blocksFlight) delete state.cellStatuses[`${crewId}_${f.day}`];
+      saveStateToStorage();
+      renderCellModalBody();
+      renderAll();
+      showToast(`Assigned ${c.code} to ${f.flightNo}`, 'success');
+    }
+
+    function unassignCrewFromFlight(crewId, flightId) {
+      SLOTS.forEach(s => {
+        if (state.assignments[flightId][s] === crewId) state.assignments[flightId][s] = null;
+      });
+      saveStateToStorage();
+      renderCellModalBody();
+      renderAll();
+    }
+
+    function setCellStatus(crewId, day, statusKey) {
+      const key = `${crewId}_${day}`;
+      if (!statusKey) {
+        delete state.cellStatuses[key];
+      } else {
+        state.cellStatuses[key] = statusKey;
+        if (STATUS_COLORS[statusKey]?.blocksFlight) {
+          (FLIGHTS_BY_DAY[day] || []).forEach(f => {
+            SLOTS.forEach(s => {
+              if (state.assignments[f.id][s] === crewId) state.assignments[f.id][s] = null;
+            });
+          });
+        }
+      }
+      saveStateToStorage();
+      renderCellModalBody();
+      renderAll();
+    }
+
+    function swapDayDuty(crewA, day) {
+      const peerSel = document.getElementById('swap-peer-select');
+      const crewB = peerSel ? peerSel.value : '';
+      if (!crewB || crewA === crewB) return;
+
+      // Swap flight assignments on that day
+      (FLIGHTS_BY_DAY[day] || []).forEach(f => {
+        SLOTS.forEach(s => {
+          const val = state.assignments[f.id][s];
+          if (val === crewA) state.assignments[f.id][s] = crewB;
+          else if (val === crewB) state.assignments[f.id][s] = crewA;
+        });
+      });
+
+      // Swap brush status on that day
+      const keyA = `${crewA}_${day}`;
+      const keyB = `${crewB}_${day}`;
+      const stA = state.cellStatuses[keyA];
+      const stB = state.cellStatuses[keyB];
+      if (stB) state.cellStatuses[keyA] = stB; else delete state.cellStatuses[keyA];
+      if (stA) state.cellStatuses[keyB] = stA; else delete state.cellStatuses[keyB];
+
+      saveStateToStorage();
+      renderCellModalBody();
+      renderAll();
+      showToast(`Swapped Dec ${day} duty between ${CREW_BY_ID[crewA].code} and ${CREW_BY_ID[crewB].code}.`, 'success');
+    }
+
+    // =========================================================================
+    // 8. CLEAR SCOPE MODAL
+    // =========================================================================
+
+    function openClearConfirm() {
+      const msg = state.activeRole === 'manager'
+        ? 'This will clear all flight assignments and cell brush statuses for ALL crew members (flights, crew directory, and block lists are preserved).'
+        : state.activeRole === 'flight_officer'
+          ? 'This will clear flight assignments and brush statuses for Captains and First Officers only.'
+          : 'This will clear flight assignments and brush statuses for Pursers and Cabin Crew only.';
+      document.getElementById('clear-modal-text').textContent = msg;
+      document.getElementById('clear-modal').classList.remove('hidden');
+    }
+
+    function closeClearConfirm() {
+      document.getElementById('clear-modal').classList.add('hidden');
+    }
+
+    function confirmClearScope() {
+      const targetSlots = SLOTS.filter(s => canEditSlot(s));
+      const targetRanks = new Set(targetSlots.map(s => SLOT_RANK[s]));
+      FLIGHTS.forEach(f => {
+        targetSlots.forEach(s => { state.assignments[f.id][s] = null; });
+      });
+      CREW.forEach(c => {
+        if (!targetRanks.has(c.rank)) return;
+        for (let d = 1; d <= 31; d++) delete state.cellStatuses[`${c.id}_${d}`];
+      });
+      saveStateToStorage();
+      closeClearConfirm();
+      renderAll();
+      showToast('Cleared roster assignments in your active scope.', 'info');
+    }
+
+    // =========================================================================
+    // 9. MANAGE FLIGHTS (ADD MANUALLY, EDIT, DELETE, FICTIONAL DEMO)
+    // =========================================================================
+
+    function openFlightsModal(prefillDay) {
+      if (!canManageFlights()) {
+        showToast('Only Rostering Manager or Flight Crew Officer can manage flights.', 'error');
+        return;
+      }
+      pendingDeleteFlightId = null;
+      pendingClearAllFlights = false;
+      resetFlightForm(prefillDay);
+
+      // Populate day filter dropdown
+      const daySel = document.getElementById('flt-dir-day');
+      if (daySel.options.length <= 1) {
+        for (let d = 1; d <= 31; d++) {
+          const opt = document.createElement('option');
+          opt.value = String(d);
+          opt.textContent = `Dec ${d} (${DOW_SHORT[getDec2026Dow(d)]})`;
+          daySel.appendChild(opt);
+        }
+      }
+
+      renderFlightsDirectory();
+      document.getElementById('flights-modal').classList.remove('hidden');
+    }
+
+    function closeFlightsModal() {
+      pendingDeleteFlightId = null;
+      pendingClearAllFlights = false;
+      document.getElementById('flights-modal').classList.add('hidden');
+    }
+
+    function resetFlightForm(prefillDay) {
+      document.getElementById('flt-edit-id').value = '';
+      document.getElementById('flt-day').value = prefillDay ? String(prefillDay) : '1';
+      document.getElementById('flt-acft').value = 'AC-01';
+      document.getElementById('flt-no').value = '';
+      document.getElementById('flt-label').value = '';
+      document.getElementById('flt-dep').value = '09:00';
+      document.getElementById('flt-arr').value = '14:30';
+      document.getElementById('flt-blk').value = '270';
+      document.getElementById('flight-form-title').textContent = 'Add New Flight Manually';
+      document.getElementById('flight-submit-btn').textContent = '+ Add Flight';
+      document.getElementById('flight-cancel-edit-btn').classList.add('hidden');
+    }
+
+    function autoCalcFlightBlock() {
+      const dep = parseHHMM(document.getElementById('flt-dep').value);
+      const arr = parseHHMM(document.getElementById('flt-arr').value);
+      const totalSpan = arr >= dep ? (arr - dep) : (arr + 1440 - dep);
+      // Assume ~60m turnaround for a round-trip if span > 150m
+      const estBlock = totalSpan > 150 ? totalSpan - 60 : Math.max(30, totalSpan);
+      document.getElementById('flt-blk').value = String(estBlock);
+    }
+
+    function startEditFlight(flightId) {
+      const f = FLIGHTS_BY_ID[flightId];
+      if (!f) return;
+      document.getElementById('flt-edit-id').value = f.id;
+      document.getElementById('flt-day').value = String(f.day);
+      document.getElementById('flt-acft').value = f.acft;
+      document.getElementById('flt-no').value = f.flightNo;
+      document.getElementById('flt-label').value = f.label;
+      document.getElementById('flt-dep').value = f.dep;
+      document.getElementById('flt-arr').value = f.arr;
+      document.getElementById('flt-blk').value = String(f.blockMins);
+      document.getElementById('flight-form-title').textContent = `Edit Flight: ${f.flightNo}`;
+      document.getElementById('flight-submit-btn').textContent = 'Save Flight';
+      document.getElementById('flight-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('flt-no').focus();
+    }
+
+    function handleSaveFlight(event) {
+      event.preventDefault();
+      if (!canManageFlights()) return;
+      const editId = document.getElementById('flt-edit-id').value.trim();
+      const day = parseInt(document.getElementById('flt-day').value, 10) || 1;
+      const acft = document.getElementById('flt-acft').value.trim().toUpperCase() || 'AC-01';
+      const flightNo = document.getElementById('flt-no').value.trim().toUpperCase();
+      const label = document.getElementById('flt-label').value.trim();
+      const dep = document.getElementById('flt-dep').value || '09:00';
+      const arr = document.getElementById('flt-arr').value || '14:00';
+      const blockMins = parseInt(document.getElementById('flt-blk').value, 10) || 180;
+
+      if (!flightNo || !label) return;
+
+      if (editId && FLIGHTS_BY_ID[editId]) {
+        const updated = RAW_FLIGHTS.map(f => f.id === editId ? { id: editId, day, acft, flightNo, label, dep, arr, blockMins } : f);
+        rebuildFlightIndexes(updated);
+        showToast(`Updated flight ${flightNo}.`, 'success');
+      } else {
+        const newId = `FLT_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const nextList = RAW_FLIGHTS.concat([{ id: newId, day, acft, flightNo, label, dep, arr, blockMins }]);
+        rebuildFlightIndexes(nextList);
+        showToast(`Added flight ${flightNo} on Dec ${day}.`, 'success');
+      }
+
+      saveStateToStorage();
+      resetFlightForm(day);
+      renderFlightsDirectory();
+      renderAll();
+    }
+
+    function requestDeleteFlight(fid) {
+      pendingDeleteFlightId = fid;
+      renderFlightsDirectory();
+    }
+
+    function cancelDeleteFlight() {
+      pendingDeleteFlightId = null;
+      renderFlightsDirectory();
+    }
+
+    function confirmDeleteFlight(fid) {
+      const f = FLIGHTS_BY_ID[fid];
+      if (!f) return;
+      const nextList = RAW_FLIGHTS.filter(x => x.id !== fid);
+      delete state.assignments[fid];
+      rebuildFlightIndexes(nextList);
+      pendingDeleteFlightId = null;
+      saveStateToStorage();
+      renderFlightsDirectory();
+      renderAll();
+      showToast(`Deleted flight ${f.flightNo}.`, 'info');
+    }
+
+    function requestClearAllFlights() {
+      const btn = document.getElementById('clear-all-flights-btn');
+      if (!pendingClearAllFlights) {
+        pendingClearAllFlights = true;
+        btn.textContent = 'Click Again to Confirm Delete All';
+        btn.className = 'px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-extrabold transition';
+        return;
+      }
+      pendingClearAllFlights = false;
+      btn.textContent = 'Delete All Flights';
+      btn.className = 'px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition';
+      state.assignments = {};
+      rebuildFlightIndexes([]);
+      saveStateToStorage();
+      renderFlightsDirectory();
+      renderAll();
+      showToast('Deleted all flights.', 'info');
+    }
+
+    function renderFlightsDirectory() {
+      const tbody = document.getElementById('flt-dir-tbody');
+      if (!tbody) return;
+      const q = (document.getElementById('flt-dir-search')?.value || '').trim().toLowerCase();
+      const dayF = document.getElementById('flt-dir-day')?.value || 'ALL';
+
+      const list = FLIGHTS.filter(f => {
+        if (dayF !== 'ALL' && String(f.day) !== dayF) return false;
+        if (q && !f.flightNo.toLowerCase().includes(q) && !f.label.toLowerCase().includes(q) && !f.acft.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('flt-dir-count').textContent = `Showing ${list.length} of ${FLIGHTS.length} flights`;
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 font-semibold">No flights found. Add one manually above or import from Excel/CSV.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(f => {
+        const actions = pendingDeleteFlightId === f.id
+          ? `<div class="inline-flex items-center gap-1.5">
+               <button type="button" onclick="confirmDeleteFlight('${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">Confirm</button>
+               <button type="button" onclick="cancelDeleteFlight()" class="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 font-semibold text-[11px]">Cancel</button>
+             </div>`
+          : `<div class="inline-flex items-center gap-1.5">
+               <button type="button" onclick="startEditFlight('${f.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-cyan-50 text-slate-700 hover:text-cyan-800 border border-slate-200 font-bold text-[11px]">Edit</button>
+               <button type="button" onclick="requestDeleteFlight('${f.id}')" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-bold text-[11px]">Delete</button>
+             </div>`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-bold text-slate-800">Dec ${f.day}</td>
+            <td class="px-3 py-2 font-mono font-bold text-sky-700">${escapeHtml(f.acft)}</td>
+            <td class="px-3 py-2 font-extrabold text-slate-900">${escapeHtml(f.flightNo)}</td>
+            <td class="px-3 py-2 text-slate-600 font-medium">${escapeHtml(f.label)}</td>
+            <td class="px-3 py-2 font-mono text-[11px] text-slate-600">${f.dep}-${f.arr} (${fmtMins(f.blockMins)})</td>
+            <td class="px-3 py-2 text-right">${actions}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function loadFictionalDemoFlights() {
+      const templates = [
+        { acft: 'AC-01', flightNo: 'FL101/102', label: 'HUB-ALP-HUB 08:00', dep: '08:00', arr: '13:30', blockMins: 270 },
+        { acft: 'AC-02', flightNo: 'FL201/202', label: 'HUB-BET-HUB 09:30', dep: '09:30', arr: '15:15', blockMins: 285 },
+        { acft: 'AC-01', flightNo: 'FL305/306', label: 'HUB-GAM-HUB 15:00', dep: '15:00', arr: '19:30', blockMins: 210 },
+        { acft: 'AC-02', flightNo: 'FL410/411', label: 'HUB-DEL-HUB 17:15', dep: '17:15', arr: '22:45', blockMins: 270 }
+      ];
+      const demo = [];
+      let counter = 1;
+      for (let day = 1; day <= 31; day++) {
+        const count = (day % 3 === 0) ? 3 : 2;
+        for (let i = 0; i < count; i++) {
+          const t = templates[(day + i) % templates.length];
+          demo.push({ id: `DEMO_${counter++}`, day, ...t });
+        }
+      }
+      state.assignments = {};
+      rebuildFlightIndexes(demo);
+      saveStateToStorage();
+      renderFlightsDirectory();
+      renderAll();
+      showToast(`Loaded ${demo.length} fictional sample flights (zero real data).`, 'success');
+    }
+
+    // =========================================================================
+    // 10. EXCEL / CSV IMPORTER (FLIGHTS + CREW)
+    // =========================================================================
+
+    function openImportModal(defaultTarget) {
+      if (defaultTarget) document.getElementById('import-target').value = defaultTarget;
+      document.getElementById('import-file-input').value = '';
+      document.getElementById('import-paste-box').value = '';
+      updateImportHints();
+      document.getElementById('import-modal').classList.remove('hidden');
+    }
+
+    function closeImportModal() {
+      document.getElementById('import-modal').classList.add('hidden');
+    }
+
+    function updateImportHints() {
+      const target = document.getElementById('import-target').value;
+      const purWrap = document.getElementById('import-purser-wrap');
+      const fltWrap = document.getElementById('import-flight-mode-wrap');
+      const hint = document.getElementById('import-file-hint');
+      const pasteLbl = document.getElementById('import-paste-label');
+      const pasteBox = document.getElementById('import-paste-box');
+
+      if (target === 'FLIGHTS') {
+        purWrap.classList.add('hidden');
+        fltWrap.classList.remove('hidden');
+        hint.innerHTML = 'Supports Excel/CSV flight schedules with columns: <strong>Date/Day, Registration, Flight No., Route, Dep [LT], Arr [LT], Block</strong> (auto-pairs outbound &amp; return sectors).';
+        pasteLbl.textContent = 'Or Quick Paste Flights (Day, Aircraft, FlightNo, Route, Dep, Arr, Block)';
+        pasteBox.placeholder = '1, AC-01, FL101/102, HUB-DST-HUB 08:30, 08:30, 14:15, 05:00\n2, AC-02, FL201/202, HUB-CTY-HUB 10:00, 10:00, 16:00, 05:15';
+      } else {
+        fltWrap.classList.add('hidden');
+        if (target === 'CABIN_NOV') purWrap.classList.remove('hidden');
+        else purWrap.classList.add('hidden');
+        hint.innerHTML = 'Upload Excel/CSV with <strong>Name in Column A</strong> and optional <strong>3-letter Code in Column B</strong>.';
+        pasteLbl.textContent = 'Or Quick Paste Crew (Column A: Name [Tab or Comma] Column B: Code)';
+        pasteBox.placeholder = 'CREW MEMBER 01\tC01\nCREW MEMBER 02\tC02';
+      }
+    }
+
+    function extractDayNumber(val) {
+      if (typeof val === 'number') {
+        if (val >= 1 && val <= 31) return Math.floor(val);
+        // Excel date serial
+        const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+        if (!isNaN(dt.getTime())) return dt.getUTCDate();
+      }
+      const s = String(val || '').trim();
+      const dmy = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/);
+      if (dmy) return Math.min(31, Math.max(1, parseInt(dmy[1], 10)));
+      const ymd = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if (ymd) return Math.min(31, Math.max(1, parseInt(ymd[3], 10)));
+      const num = parseInt(s, 10);
+      if (!isNaN(num) && num >= 1 && num <= 31) return num;
+      return null;
+    }
+
+    function normalizeTimeCell(val) {
+      if (typeof val === 'number' && val >= 0 && val < 1) {
+        const totalMins = Math.round(val * 1440);
+        return fmtMins(totalMins);
+      }
+      const m = String(val || '').trim().match(/(\d{1,2}):(\d{2})/);
+      if (m) return `${String(parseInt(m[1], 10)).padStart(2, '0')}:${m[2]}`;
+      return '08:00';
+    }
+
+    function extractAptCodes(route) {
+      const brackets = [...String(route || '').matchAll(/\[([A-Z]{3})\]/g)].map(m => m[1]);
+      if (brackets.length >= 2) return [brackets[0], brackets[1]];
+      const dashes = String(route || '').toUpperCase().split(/[-–>]/).map(s => s.trim().slice(0, 3)).filter(Boolean);
+      return [dashes[0] || '', dashes[1] || ''];
+    }
+
+    function parseImportedFlightsMatrix(rows) {
+      if (!rows || rows.length === 0) return [];
+      // Detect header row
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(5, rows.length); i++) {
+        const joined = rows[i].map(x => String(x || '').toLowerCase()).join(' ');
+        if (joined.includes('flight') || joined.includes('route') || joined.includes('dep')) {
+          headerIdx = i;
+          break;
+        }
+      }
+
+      const startIdx = headerIdx >= 0 ? headerIdx + 1 : 0;
+      const headers = headerIdx >= 0 ? rows[headerIdx].map(x => String(x || '').toLowerCase().replace(/\s+/g, ' ')) : [];
+
+      const findCol = (keywords, fallback) => {
+        const idx = headers.findIndex(h => keywords.some(k => h.includes(k)));
+        return idx >= 0 ? idx : fallback;
+      };
+
+      const colDate  = headerIdx >= 0 ? findCol(['date', 'day'], 0) : 0;
+      const colAcft  = headerIdx >= 0 ? findCol(['reg', 'acft', 'aircraft', 'tail'], 1) : 1;
+      const colFltNo = headerIdx >= 0 ? findCol(['flight no', 'flt', 'flight'], 2) : 2;
+      const colRoute = headerIdx >= 0 ? findCol(['route', 'sector', 'label'], 3) : 3;
+      const colDep   = headerIdx >= 0 ? findCol(['dep. [lt]', 'dep [lt]', 'dep'], 4) : 4;
+      const colArr   = headerIdx >= 0 ? findCol(['arr. [lt]', 'arr [lt]', 'arr'], 5) : 5;
+      const colBlk   = headerIdx >= 0 ? findCol(['block', 'blk'], 6) : 6;
+
+      const rawSectors = [];
+      for (let r = startIdx; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row || row.every(c => c === null || c === undefined || String(c).trim() === '')) continue;
+        const day = extractDayNumber(row[colDate]);
+        if (!day) continue;
+        const acft = String(row[colAcft] || 'AC-01').trim().toUpperCase();
+        const flightNo = String(row[colFltNo] || `FL${r}`).trim().toUpperCase();
+        const route = String(row[colRoute] || 'HUB-DST').trim();
+        const dep = normalizeTimeCell(row[colDep]);
+        const arr = normalizeTimeCell(row[colArr]);
+        const blkRaw = row[colBlk];
+        let blkMins = 0;
+        if (typeof blkRaw === 'number' && blkRaw > 0 && blkRaw < 1) blkMins = Math.round(blkRaw * 1440);
+        else if (typeof blkRaw === 'number' && blkRaw >= 15) blkMins = Math.round(blkRaw);
+        else if (String(blkRaw || '').includes(':')) blkMins = parseHHMM(blkRaw);
+        else {
+          const dM = parseHHMM(dep), aM = parseHHMM(arr);
+          blkMins = aM >= dM ? (aM - dM) : (aM + 1440 - dM);
+        }
+        const [o, d] = extractAptCodes(route);
+        rawSectors.push({ day, acft, flightNo, route, dep, arr, blkMins: Math.max(15, blkMins), orig: o, dest: d });
+      }
+
+      // Auto-pair consecutive outbound + return sectors on same aircraft if single-leg format
+      const used = new Array(rawSectors.length).fill(false);
+      const paired = [];
+      for (let i = 0; i < rawSectors.length; i++) {
+        if (used[i]) continue;
+        const s1 = rawSectors[i];
+        const isAlreadyPaired = s1.flightNo.includes('/') || (s1.route.split('-').length >= 3);
+        let matchIdx = -1;
+        if (!isAlreadyPaired && s1.dest) {
+          for (let j = i + 1; j < Math.min(i + 8, rawSectors.length); j++) {
+            if (used[j]) continue;
+            const s2 = rawSectors[j];
+            if (s2.acft === s1.acft && s2.orig === s1.dest && Math.abs(s2.day - s1.day) <= 1) {
+              matchIdx = j;
+              break;
+            }
+          }
+        }
+        if (matchIdx >= 0) {
+          used[i] = true;
+          used[matchIdx] = true;
+          const s2 = rawSectors[matchIdx];
+          const shortFlt2 = s2.flightNo.replace(/^[A-Z]+/, '');
+          const label = (s1.orig && s2.dest && s1.orig === s2.dest)
+            ? `${s1.dest} ${s1.dep}`
+            : `${s1.orig}-${s1.dest}-${s2.dest} ${s1.dep}`;
+          paired.push({
+            id: `IMP_${Date.now()}_${i}`,
+            day: s1.day,
+            acft: s1.acft,
+            flightNo: `${s1.flightNo}/${shortFlt2}`,
+            label,
+            dep: s1.dep,
+            arr: s2.arr,
+            blockMins: s1.blkMins + s2.blkMins
+          });
+        } else {
+          used[i] = true;
+          paired.push({
+            id: `IMP_${Date.now()}_${i}`,
+            day: s1.day,
+            acft: s1.acft,
+            flightNo: s1.flightNo,
+            label: s1.route,
+            dep: s1.dep,
+            arr: s1.arr,
+            blockMins: s1.blkMins
+          });
+        }
+      }
+      return paired;
+    }
+
+    function applyImportedFlights(importedList) {
+      if (!importedList || importedList.length === 0) {
+        showToast('No valid flight rows found in the imported data.', 'error');
+        return;
+      }
+      const mode = document.getElementById('import-flight-mode').value;
+      const nextList = mode === 'append' ? RAW_FLIGHTS.concat(importedList) : importedList;
+      if (mode === 'replace') state.assignments = {};
+      rebuildFlightIndexes(nextList);
+      saveStateToStorage();
+      closeImportModal();
+      renderAll();
+      showToast(`Imported ${importedList.length} flights (${mode === 'append' ? 'appended' : 'replaced'}).`, 'success');
+    }
+
+    function makeCodeFromName(name, existingCodes) {
+      const clean = String(name || '').toUpperCase().replace(/[^A-Z0-9\s]/g, '').trim();
+      const parts = clean.split(/\s+/).filter(Boolean);
+      let base = parts.length >= 2
+        ? (parts[0][0] + parts[parts.length - 1].slice(0, 2))
+        : clean.slice(0, 3);
+      base = (base || 'CRW').padEnd(3, 'X').slice(0, 3);
+      let code = base;
+      let n = 1;
+      while (existingCodes.has(code)) {
+        code = base.slice(0, 2) + String(n++).slice(-1);
+      }
+      existingCodes.add(code);
+      return code;
+    }
+
+    function applyImportedCrewRows(rows, target) {
+      const existingCodes = new Set(CREW.map(c => c.code));
+      const cleanRows = rows
+        .map(r => [String(r[0] || '').trim(), String(r[1] || '').trim().toUpperCase()])
+        .filter(([name]) => name && !['name', 'cpt', 'ser', 'vac / upl/ na / sick', 'merged flights', 'cancelled flights', 'legal off'].includes(name.toLowerCase()));
+
+      if (cleanRows.length === 0) {
+        showToast('No valid crew names found.', 'error');
+        return;
+      }
+
+      if (target === 'CABIN_NOV') {
+        const purserCutoff = parseInt(document.getElementById('import-purser-count').value, 10) || 12;
+        const pilots = RAW_CREW.filter(r => r[3] === 'CPT' || r[3] === 'FO');
+        const newCabin = cleanRows.map(([name, code], idx) => {
+          const rank = idx < purserCutoff ? 'PUR' : 'CC';
+          const finalCode = code && code.length <= 4 ? code : makeCodeFromName(name, existingCodes);
+          return [`${rank}_IMP_${idx + 1}`, finalCode, name, rank];
+        });
+        rebuildCrewIndexes(pilots.concat(newCabin));
+        saveStateToStorage();
+        closeImportModal();
+        renderAll();
+        showToast(`Imported ${newCabin.length} Cabin Crew (${Math.min(purserCutoff, newCabin.length)} Pursers).`, 'success');
+      } else {
+        const keepOthers = RAW_CREW.filter(r => r[3] !== target);
+        const added = cleanRows.map(([name, code], idx) => {
+          const finalCode = code && code.length <= 4 ? code : makeCodeFromName(name, existingCodes);
+          return [`${target}_IMP_${idx + 1}`, finalCode, name, target];
+        });
+        rebuildCrewIndexes(keepOthers.concat(added));
+        saveStateToStorage();
+        closeImportModal();
+        renderAll();
+        showToast(`Imported ${added.length} ${RANK_META[target].label}s.`, 'success');
+      }
+    }
+
+    function handleExcelUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const target = document.getElementById('import-target').value;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (target === 'FLIGHTS') {
+            applyImportedFlights(parseImportedFlightsMatrix(rows));
+          } else {
+            applyImportedCrewRows(rows, target);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Failed to parse file. Ensure it is a valid .xlsx, .xls, or .csv.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function handlePasteImport() {
+      const raw = document.getElementById('import-paste-box').value.trim();
+      if (!raw) return;
+      const target = document.getElementById('import-target').value;
+      const rows = raw.split(/\r?\n/).map(line => {
+        if (line.includes('\t')) return line.split('\t').map(s => s.trim());
+        return line.split(',').map(s => s.trim());
+      });
+      if (target === 'FLIGHTS') {
+        applyImportedFlights(parseImportedFlightsMatrix(rows));
+      } else {
+        applyImportedCrewRows(rows, target);
+      }
+    }
+
+    // =========================================================================
+    // 11. ADD & MANAGE CREW DIRECTORY (MANAGER-ONLY DELETE)
+    // =========================================================================
+
+    function openCrewModal() {
+      pendingDeleteCrewId = null;
+      const rankSel = document.getElementById('new-crew-rank');
+      const allowed = ['CPT', 'FO', 'PUR', 'CC'].filter(r => canEditRank(r));
+      rankSel.innerHTML = allowed.map(r => `<option value="${r}">${RANK_META[r].label} (${r})</option>`).join('');
+      document.getElementById('new-crew-name').value = '';
+      document.getElementById('new-crew-code').value = '';
+      renderCrewDirectory();
+      document.getElementById('crew-modal').classList.remove('hidden');
+    }
+
+    function closeCrewModal() {
+      pendingDeleteCrewId = null;
+      document.getElementById('crew-modal').classList.add('hidden');
+    }
+
+    function handleAddCrew(event) {
+      event.preventDefault();
+      const name = document.getElementById('new-crew-name').value.trim();
+      const codeInput = document.getElementById('new-crew-code').value.trim().toUpperCase();
+      const rank = document.getElementById('new-crew-rank').value;
+      if (!name || !canEditRank(rank)) return;
+
+      const existingCodes = new Set(CREW.map(c => c.code));
+      const code = codeInput || makeCodeFromName(name, existingCodes);
+      const id = `${rank}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      rebuildCrewIndexes(RAW_CREW.concat([[id, code, name, rank]]));
+      saveStateToStorage();
+      document.getElementById('new-crew-name').value = '';
+      document.getElementById('new-crew-code').value = '';
+      renderCrewDirectory();
+      renderAll();
+      showToast(`Added ${name} (${code}) as ${RANK_META[rank].label}.`, 'success');
+    }
+
+    function requestDeleteCrew(crewId) {
+      if (state.activeRole !== 'manager') return;
+      pendingDeleteCrewId = crewId;
+      renderCrewDirectory();
+    }
+
+    function cancelDeleteCrew() {
+      pendingDeleteCrewId = null;
+      renderCrewDirectory();
+    }
+
+    function confirmDeleteCrew(crewId) {
+      if (state.activeRole !== 'manager') return;
+      const c = CREW_BY_ID[crewId];
+      if (!c) return;
+
+      FLIGHTS.forEach(f => {
+        SLOTS.forEach(s => {
+          if (state.assignments[f.id][s] === crewId) state.assignments[f.id][s] = null;
+        });
+      });
+      for (let d = 1; d <= 31; d++) delete state.cellStatuses[`${crewId}_${d}`];
+      (state.blockList[crewId] || []).slice().forEach(otherId => removeBlockPair(crewId, otherId));
+
+      rebuildCrewIndexes(RAW_CREW.filter(r => r[0] !== crewId));
+      pendingDeleteCrewId = null;
+      saveStateToStorage();
+      renderCrewDirectory();
+      renderAll();
+      showToast(`Deleted ${c.name} (${c.code}).`, 'info');
+    }
+
+    function renderCrewDirectory() {
+      const tbody = document.getElementById('crew-dir-tbody');
+      if (!tbody) return;
+      const q = (document.getElementById('crew-dir-search')?.value || '').trim().toLowerCase();
+      const rankF = document.getElementById('crew-dir-rank-filter')?.value || 'ALL';
+      const isManager = state.activeRole === 'manager';
+
+      const list = CREW.filter(c => {
+        if (rankF !== 'ALL' && c.rank !== rankF) return false;
+        if (q && !c.name.toLowerCase().includes(q) && !c.code.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('crew-dir-count').textContent = `Showing ${list.length} of ${CREW.length} crew members`;
+
+      tbody.innerHTML = list.map(c => {
+        const badge = RANK_META[c.rank]?.badge || 'bg-slate-100 text-slate-700';
+        const delHtml = !isManager
+          ? `<span class="text-[10px] font-bold text-slate-400 px-2 py-1 rounded bg-slate-100">Manager Only</span>`
+          : pendingDeleteCrewId === c.id
+            ? `<button type="button" onclick="confirmDeleteCrew('${c.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]">Confirm</button>
+               <button type="button" onclick="cancelDeleteCrew()" class="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 font-semibold text-[11px]">Cancel</button>`
+            : `<button type="button" onclick="requestDeleteCrew('${c.id}')" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-bold text-[11px]">Delete</button>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-md font-extrabold text-[10px] ${badge}">${c.rank}</span></td>
+            <td class="px-3 py-2 font-mono font-bold text-slate-700">${escapeHtml(c.code)}</td>
+            <td class="px-3 py-2 font-semibold text-slate-900">${escapeHtml(c.name)}</td>
+            <td class="px-3 py-2 text-right">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" onclick="closeCrewModal(); openProfileModal('${c.id}');" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-cyan-50 text-slate-700 hover:text-cyan-800 border border-slate-200 font-bold text-[11px]">Profile</button>
+                ${delHtml}
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 12. CREW PROFILE & AUTOMATIC BIDIRECTIONAL BLOCK LIST
+    // =========================================================================
+
+    function openProfileModal(crewId) {
+      const c = CREW_BY_ID[crewId];
+      if (!c) return;
+      state.activeProfileId = crewId;
+      document.getElementById('pm-code').textContent = c.code;
+      document.getElementById('pm-name').textContent = c.name;
+      document.getElementById('pm-rank').textContent = RANK_META[c.rank].label;
+      renderProfileModalBody();
+      document.getElementById('profile-modal').classList.remove('hidden');
+    }
+
+    function closeProfileModal() {
+      state.activeProfileId = null;
+      document.getElementById('profile-modal').classList.add('hidden');
+    }
+
+    function renderProfileModalBody() {
+      const cid = state.activeProfileId;
+      const c = CREW_BY_ID[cid];
+      if (!c) return;
+      const metrics = computeFTLMetrics(buildCrewFlightMap())[cid];
+      const blockedIds = (state.blockList[cid] || []).filter(id => Boolean(CREW_BY_ID[id]));
+      const availableToBlock = CREW.filter(x => x.id !== cid && !blockedIds.includes(x.id));
+
+      const warningsHtml = metrics.warnings.length === 0
+        ? `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">✓ Fully compliant with all FTL, Duty &amp; Block List rules.</div>`
+        : `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold space-y-1">${metrics.warnings.map(w => `<div>⚠ ${escapeHtml(w)}</div>`).join('')}</div>`;
+
+      const blockedListHtml = blockedIds.length === 0
+        ? `<p class="text-xs text-slate-400 italic py-2">No do-not-pair restrictions set for ${escapeHtml(c.name)}.</p>`
+        : blockedIds.map(bid => {
+            const b = CREW_BY_ID[bid];
+            return `
+              <div class="flex items-center justify-between p-2 rounded-xl bg-rose-50/70 border border-rose-200">
+                <div class="flex items-center gap-2">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${RANK_META[b.rank].badge}">${b.rank}</span>
+                  <span class="font-mono font-bold text-xs text-slate-800">${escapeHtml(b.code)}</span>
+                  <span class="text-xs font-semibold text-slate-900">${escapeHtml(b.name)}</span>
+                </div>
+                <button type="button" onclick="handleRemoveBlock('${cid}', '${bid}')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold">Remove</button>
+              </div>`;
+          }).join('');
+
+      document.getElementById('pm-body').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-bold text-slate-400">30d Block</div>
+            <div class="text-sm font-extrabold text-slate-900">${fmtMins(metrics.totalBlock)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-bold text-slate-400">Peak 7d Block</div>
+            <div class="text-sm font-extrabold text-slate-900">${fmtMins(metrics.peak7d)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-bold text-slate-400">Total Duty</div>
+            <div class="text-sm font-extrabold text-slate-900">${fmtMins(metrics.totalDuty)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-bold text-slate-400">SBY / OFF</div>
+            <div class="text-sm font-extrabold text-slate-900">${metrics.sbyCount} / ${metrics.offCount}</div>
+          </div>
+        </div>
+
+        ${warningsHtml}
+
+        <div class="space-y-2.5 pt-2 border-t border-slate-200">
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Bidirectional Block List (Do-Not-Pair)</h4>
+          <div class="flex items-center gap-2">
+            <select id="pm-block-select" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              ${availableToBlock.map(x => `<option value="${x.id}">[${x.rank}] ${escapeHtml(x.code)} — ${escapeHtml(x.name)}</option>`).join('')}
+            </select>
+            <button type="button" onclick="handleAddBlock('${cid}')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition">+ Block Pair</button>
+          </div>
+          <div class="space-y-1.5 max-h-56 overflow-y-auto">${blockedListHtml}</div>
+        </div>
+      `;
+    }
+
+    function handleAddBlock(cid) {
+      const sel = document.getElementById('pm-block-select');
+      const targetId = sel ? sel.value : '';
+      if (!targetId) return;
+      addBlockPair(cid, targetId);
+      renderProfileModalBody();
+      renderAll();
+      showToast(`Blocked pairing between ${CREW_BY_ID[cid].code} and ${CREW_BY_ID[targetId].code} (synced both ways).`, 'info');
+    }
+
+    function handleRemoveBlock(cid, targetId) {
+      removeBlockPair(cid, targetId);
+      renderProfileModalBody();
+      renderAll();
+      showToast('Removed bidirectional block rule.', 'info');
+    }
+
+    // =========================================================================
+    // 13. REPORTS & EXPORT CENTER (CSV + JSON)
+    // =========================================================================
+
+    function openReportsModal() {
+      const metrics = computeFTLMetrics(buildCrewFlightMap());
+      let warnings = 0, sby = 0, pairs = 0;
+      Object.values(metrics).forEach(m => { warnings += m.warnings.length; sby += m.sbyCount; });
+      Object.values(state.blockList).forEach(arr => { pairs += arr.length; });
+      document.getElementById('reports-summary-grid').innerHTML = `
+        <div><div class="text-[10px] font-bold text-slate-400">Flights</div><div class="text-base font-extrabold">${FLIGHTS.length}</div></div>
+        <div><div class="text-[10px] font-bold text-slate-400">Crew</div><div class="text-base font-extrabold">${CREW.length}</div></div>
+        <div><div class="text-[10px] font-bold text-slate-400">SBY Duties</div><div class="text-base font-extrabold text-sky-600">${sby}</div></div>
+        <div><div class="text-[10px] font-bold text-slate-400">Blocked Pairs</div><div class="text-base font-extrabold text-rose-600">${Math.floor(pairs / 2)}</div></div>
+      `;
+      document.getElementById('reports-modal').classList.remove('hidden');
+    }
+
+    function closeReportsModal() {
+      document.getElementById('reports-modal').classList.add('hidden');
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function csvCell(val) {
+      const s = String(val ?? '');
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function exportCSV() {
+      const cfMap = buildCrewFlightMap();
+      const metrics = computeFTLMetrics(cfMap);
+      const header = ['Rank', 'Code', 'Name', 'Total Block', 'Total Duty', 'SBY', 'OFF', 'FTL Status'];
+      for (let d = 1; d <= 31; d++) header.push(`Dec ${d}`);
+      const rows = [header.map(csvCell).join(',')];
+
+      CREW.forEach(c => {
+        const m = metrics[c.id];
+        const byDay = {};
+        (cfMap[c.id] || []).forEach(f => { (byDay[f.day] = byDay[f.day] || []).push(f.flightNo); });
+        const line = [c.rank, c.code, c.name, fmtMins(m.totalBlock), fmtMins(m.totalDuty), m.sbyCount, m.offCount, m.isLegal ? 'OK' : m.warnings.join('; ')];
+        for (let d = 1; d <= 31; d++) {
+          const st = state.cellStatuses[`${c.id}_${d}`];
+          const parts = [];
+          if (st && STATUS_COLORS[st]) parts.push(STATUS_COLORS[st].short);
+          if (byDay[d]) parts.push(byDay[d].join('/'));
+          line.push(parts.join(' '));
+        }
+        rows.push(line.map(csvCell).join(','));
+      });
+      downloadFile('monthly_roster_matrix.csv', rows.join('\n'), 'text/csv;charset=utf-8;');
+      showToast('Downloaded monthly_roster_matrix.csv', 'success');
+    }
+
+    function exportFTLReportCSV() {
+      const metrics = computeFTLMetrics(buildCrewFlightMap());
+      const rows = [['Rank', 'Code', 'Name', 'Flights', '30d Block', 'Peak 7d Block', 'Total Duty', 'Peak 7d Duty', 'Peak 14d Duty', 'Peak 28d Duty', 'SBY', 'AVL', 'OFF', 'Legal', 'Warnings'].map(csvCell).join(',')];
+      CREW.forEach(c => {
+        const m = metrics[c.id];
+        rows.push([c.rank, c.code, c.name, m.flightCount, fmtMins(m.totalBlock), fmtMins(m.peak7d), fmtMins(m.totalDuty), fmtMins(m.peak7dDuty), fmtMins(m.peak14dDuty), fmtMins(m.peak28dDuty), m.sbyCount, m.avlCount, m.offCount, m.isLegal ? 'YES' : 'NO', m.warnings.join(' | ')].map(csvCell).join(','));
+      });
+      downloadFile('ftl_duty_audit.csv', rows.join('\n'), 'text/csv;charset=utf-8;');
+      showToast('Downloaded ftl_duty_audit.csv', 'success');
+    }
+
+    function exportStandbyCSV() {
+      const rows = [['Day', 'CPT SBY', 'FO SBY', 'PUR SBY', 'CC SBY', 'AVL Reserve'].map(csvCell).join(',')];
+      for (let d = 1; d <= 31; d++) {
+        const byRank = { CPT: [], FO: [], PUR: [], CC: [] };
+        const avls = [];
+        CREW.forEach(c => {
+          const st = state.cellStatuses[`${c.id}_${d}`];
+          if (st === 'SBY') byRank[c.rank].push(`${c.code} (${c.name})`);
+          if (st === 'AVL') avls.push(`${c.code} [${c.rank}]`);
+        });
+        rows.push([`Dec ${d}`, byRank.CPT.join('; '), byRank.FO.join('; '), byRank.PUR.join('; '), byRank.CC.join('; '), avls.join('; ')].map(csvCell).join(','));
+      }
+      downloadFile('standby_reserve_schedule.csv', rows.join('\n'), 'text/csv;charset=utf-8;');
+      showToast('Downloaded standby_reserve_schedule.csv', 'success');
+    }
+
+    function exportBlockListCSV() {
+      const rows = [['Crew A Code', 'Crew A Name', 'Crew A Rank', 'Crew B Code', 'Crew B Name', 'Crew B Rank'].map(csvCell).join(',')];
+      const seen = new Set();
+      Object.entries(state.blockList).forEach(([idA, list]) => {
+        list.forEach(idB => {
+          const pairKey = [idA, idB].sort().join('__');
+          if (seen.has(pairKey)) return;
+          seen.add(pairKey);
+          const a = CREW_BY_ID[idA], b = CREW_BY_ID[idB];
+          if (a && b) rows.push([a.code, a.name, a.rank, b.code, b.name, b.rank].map(csvCell).join(','));
+        });
+      });
+      downloadFile('block_list_audit.csv', rows.join('\n'), 'text/csv;charset=utf-8;');
+      showToast('Downloaded block_list_audit.csv', 'success');
+    }
+
+    function exportLeonJSON() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        month: '2026-12',
+        brushes: STATUS_COLORS,
+        crew: CREW,
+        flights: FLIGHTS.map(f => ({ ...f, assignedCrew: state.assignments[f.id] })),
+        cellStatuses: state.cellStatuses,
+        blockList: state.blockList
+      };
+      downloadFile('roster_api_payload.json', JSON.stringify(payload, null, 2), 'application/json');
+      showToast('Downloaded roster_api_payload.json', 'success');
+    }
+
+    // =========================================================================
+    // 14. PAINT BRUSH MANAGER (ADD, EDIT, DELETE & RESET)
+    // =========================================================================
+
+    function openBrushModal() {
+      pendingDeleteBrushKey = null;
+      resetBrushForm();
+      renderBrushList();
+      document.getElementById('brush-modal').classList.remove('hidden');
+    }
+
+    function closeBrushModal() {
+      pendingDeleteBrushKey = null;
+      document.getElementById('brush-modal').classList.add('hidden');
+    }
+
+    function resetBrushForm() {
+      document.getElementById('brush-edit-key').value = '';
+      document.getElementById('brush-label').value = '';
+      document.getElementById('brush-short').value = '';
+      document.getElementById('brush-bg').value = '#10B981';
+      document.getElementById('brush-text').value = '#FFFFFF';
+      document.getElementById('brush-blocks').checked = true;
+      document.getElementById('brush-duty').value = '0';
+      document.getElementById('brush-form-title').textContent = 'Add New Brush';
+      document.getElementById('brush-submit-btn').textContent = '+ Add Brush';
+      document.getElementById('brush-cancel-edit-btn').classList.add('hidden');
+    }
+
+    function startEditBrush(key) {
+      const b = STATUS_COLORS[key];
+      if (!b) return;
+      document.getElementById('brush-edit-key').value = key;
+      document.getElementById('brush-label').value = b.label;
+      document.getElementById('brush-short').value = b.short;
+      document.getElementById('brush-bg').value = b.bg;
+      document.getElementById('brush-text').value = b.text;
+      document.getElementById('brush-blocks').checked = Boolean(b.blocksFlight);
+      document.getElementById('brush-duty').value = String(b.dutyMins || 0);
+      document.getElementById('brush-form-title').textContent = `Edit Brush: ${b.label}`;
+      document.getElementById('brush-submit-btn').textContent = 'Save Changes';
+      document.getElementById('brush-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('brush-label').focus();
+    }
+
+    function handleSaveBrush(event) {
+      event.preventDefault();
+      const editKey = document.getElementById('brush-edit-key').value.trim();
+      const label = document.getElementById('brush-label').value.trim();
+      const shortTag = document.getElementById('brush-short').value.trim().toUpperCase();
+      const bg = document.getElementById('brush-bg').value || '#10B981';
+      const text = document.getElementById('brush-text').value || '#FFFFFF';
+      const blocksFlight = document.getElementById('brush-blocks').checked;
+      const dutyMins = Math.max(0, parseInt(document.getElementById('brush-duty').value, 10) || 0);
+
+      if (!label || !shortTag) return;
+
+      if (editKey && STATUS_COLORS[editKey]) {
+        STATUS_COLORS[editKey] = { key: editKey, label, short: shortTag, bg, text, blocksFlight, dutyMins };
+        showToast(`Updated brush "${label}".`, 'success');
+      } else {
+        const baseKey = shortTag.replace(/[^A-Z0-9]+/g, '_') || 'CUSTOM';
+        let newKey = baseKey;
+        let idx = 1;
+        while (STATUS_COLORS[newKey]) newKey = `${baseKey}_${idx++}`;
+        STATUS_COLORS[newKey] = { key: newKey, label, short: shortTag, bg, text, blocksFlight, dutyMins };
+        STATUS_ORDER.push(newKey);
+        showToast(`Added new brush "${label}".`, 'success');
+      }
+
+      saveStateToStorage();
+      resetBrushForm();
+      renderBrushList();
+      renderPaintPalette();
+      renderAll();
+    }
+
+    function requestDeleteBrush(key) {
+      pendingDeleteBrushKey = key;
+      renderBrushList();
+    }
+
+    function cancelDeleteBrush() {
+      pendingDeleteBrushKey = null;
+      renderBrushList();
+    }
+
+    function confirmDeleteBrush(key) {
+      const b = STATUS_COLORS[key];
+      if (!b) return;
+      delete STATUS_COLORS[key];
+      STATUS_ORDER = STATUS_ORDER.filter(k => k !== key);
+      if (state.paintMode === key) state.paintMode = null;
+
+      Object.keys(state.cellStatuses).forEach(cellKey => {
+        if (state.cellStatuses[cellKey] === key) delete state.cellStatuses[cellKey];
+      });
+
+      pendingDeleteBrushKey = null;
+      if (document.getElementById('brush-edit-key').value === key) resetBrushForm();
+      saveStateToStorage();
+      renderBrushList();
+      renderPaintPalette();
+      renderAll();
+      showToast(`Deleted brush "${b.label}".`, 'info');
+    }
+
+    function resetDefaultBrushes() {
+      STATUS_COLORS = JSON.parse(JSON.stringify(DEFAULT_STATUS_COLORS));
+      STATUS_ORDER = DEFAULT_STATUS_ORDER.slice();
+      state.paintMode = null;
+      pendingDeleteBrushKey = null;
+      resetBrushForm();
+      saveStateToStorage();
+      renderBrushList();
+      renderPaintPalette();
+      renderAll();
+      showToast('Restored default brushes.', 'info');
+    }
+
+    function renderBrushList() {
+      const tbody = document.getElementById('brush-list-tbody');
+      if (!tbody) return;
+
+      tbody.innerHTML = STATUS_ORDER.map(key => {
+        const b = STATUS_COLORS[key];
+        if (!b) return '';
+        const rules = [
+          b.blocksFlight ? 'Blocks Flight' : 'Overlay Only',
+          b.dutyMins > 0 ? `+${b.dutyMins}m Duty` : '0m Duty'
+        ].join(' • ');
+
+        const actionsHtml = pendingDeleteBrushKey === key
+          ? `<div class="inline-flex items-center gap-1.5">
+               <button type="button" onclick="confirmDeleteBrush('${key}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition">Confirm</button>
+               <button type="button" onclick="cancelDeleteBrush()" class="px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-[11px] transition">Cancel</button>
+             </div>`
+          : `<div class="inline-flex items-center gap-1.5">
+               <button type="button" onclick="startEditBrush('${key}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-cyan-50 text-slate-700 hover:text-cyan-800 border border-slate-200 font-bold text-[11px] transition">Edit</button>
+               <button type="button" onclick="requestDeleteBrush('${key}')" class="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 font-bold text-[11px] transition">Delete</button>
+             </div>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2">
+              <span style="background:${b.bg}; color:${b.text};" class="inline-block px-2 py-0.5 rounded-md font-extrabold text-[10px]">${escapeHtml(b.short)}</span>
+            </td>
+            <td class="px-3 py-2 font-semibold text-slate-900">${escapeHtml(b.label)}</td>
+            <td class="px-3 py-2 text-[11px] text-slate-500 font-medium">${rules}</td>
+            <td class="px-3 py-2 text-right">${actionsHtml}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 15. TOASTS, KEYBOARD SHORTCUTS & INITIALIZATION
+    // =========================================================================
+
+    function showToast(msg, type) {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error:   'bg-rose-600 text-white',
+        info:    'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold ${colors[type] || colors.info} transition`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3400);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (state.activeFlightId) closeFlightModal();
+        else if (state.activeCell) closeCellModal();
+        else if (state.activeProfileId) closeProfileModal();
+        else if (!document.getElementById('brush-modal').classList.contains('hidden')) closeBrushModal();
+        else if (!document.getElementById('flights-modal').classList.contains('hidden')) closeFlightsModal();
+        else if (!document.getElementById('reports-modal').classList.contains('hidden')) closeReportsModal();
+        else if (!document.getElementById('crew-modal').classList.contains('hidden')) closeCrewModal();
+        else if (!document.getElementById('import-modal').classList.contains('hidden')) closeImportModal();
+        else if (!document.getElementById('clear-modal').classList.contains('hidden')) closeClearConfirm();
+        else if (state.paintMode) setPaintMode(null);
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStateFromStorage();
+      setTab('calendar');
+      renderAll();
+    });
+  </script>
+</body>
+</html>

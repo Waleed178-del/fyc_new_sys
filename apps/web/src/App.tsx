@@ -47,7 +47,7 @@ interface McpToolSpec {
   requiresIdempotencyKey?: boolean;
 }
 
-type Tab = 'OPS' | 'CREW' | 'FLEET' | 'BACKBONE' | 'MCP';
+type Tab = 'OPS' | 'CREW' | 'FLEET' | 'BACKBONE' | 'MCP' | 'SCHEDULER';
 type OpsView = 'TABLE' | 'TIMELINE' | 'CALENDAR';
 
 const CHECKLIST_CYCLE: ChecklistStatus[] = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED'];
@@ -442,6 +442,9 @@ export function App() {
           </button>
           <button className={`tab ${tab === 'MCP' ? 'active' : ''}`} onClick={() => setTab('MCP')}>
             5. MCP Governance
+          </button>
+          <button className={`tab ${tab === 'SCHEDULER' ? 'active' : ''}`} onClick={() => setTab('SCHEDULER')}>
+            6. Monthly Crew Scheduler
           </button>
         </nav>
 
@@ -1250,6 +1253,41 @@ export function App() {
                   </div>
                 </div>
               </>
+            )}
+
+            {tab === 'SCHEDULER' && (
+              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '10px 14px',
+                    borderBottom: '1px solid var(--border)',
+                  }}
+                >
+                  <div>
+                    <strong>Crew Rostering System — Monthly Scheduler</strong>
+                    <small style={{ color: 'var(--muted)', marginLeft: 10 }}>
+                      Isolated module (separate DOM, styles, and FTL duty matrix)
+                    </small>
+                  </div>
+                  <a
+                    href="/crew-rostering-scheduler.html"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="secondary"
+                    style={{ textDecoration: 'none', padding: '5px 10px', fontSize: 12 }}
+                  >
+                    Open Full Screen ↗
+                  </a>
+                </div>
+                <iframe
+                  src="/crew-rostering-scheduler.html"
+                  title="Crew Rostering System — Monthly Scheduler"
+                  style={{ width: '100%', height: '78vh', border: 'none', display: 'block', background: '#f1f5f9' }}
+                />
+              </div>
             )}
           </>
         )}
