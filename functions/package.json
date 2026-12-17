@@ -1,0 +1,16 @@
+{
+  "name": "fyc-aviation-os-functions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-functions": "^6.3.2",
+    "graphql": "^16.10.0"
+  }
+}

@@ -230,7 +230,7 @@ app.post('/api/mcp/invoke', (req, res) => {
 });
 
 const PORT = Number(process.env.PORT ?? 4000);
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && !process.env.FUNCTION_TARGET && !process.env.K_SERVICE) {
   app.listen(PORT, () => {
     console.log(`FYC Aviation OS API listening on http://localhost:${PORT}`);
   });
