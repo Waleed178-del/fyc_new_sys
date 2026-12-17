@@ -130,11 +130,14 @@ export async function handleLocalApi(url: string, init?: RequestInit): Promise<R
         currency: 'EUR',
       };
     });
-    return json(perDiems);
+    return json({
+      perDiems,
+      totalEur: perDiems.reduce((s, p) => s + p.totalAllowanceEur, 0),
+    });
   }
 
   if (url === '/api/owner-board') {
-    const board: OwnerBoardEntry[] = state.fleet.map((a) => {
+    const aircraft: OwnerBoardEntry[] = state.fleet.map((a) => {
       const acFlights = state.flights.filter((f) => f.aircraftId === a.id);
       const charterRevenueEur = state.quotes.filter((q) => q.aircraftId === a.id && q.status === 'ACCEPTED').reduce((s, q) => s + q.priceEur, 0);
       return {
@@ -151,7 +154,12 @@ export async function handleLocalApi(url: string, init?: RequestInit): Promise<R
         netOwnerContributionEur: charterRevenueEur - a.monthlyLicenseEur,
       };
     });
-    return json(board);
+    return json({
+      generatedAtUtc: new Date().toISOString(),
+      totalMonthlyLicenseEur: aircraft.reduce((s, a) => s + a.monthlyLicenseEur, 0),
+      totalCharterRevenueEur: aircraft.reduce((s, a) => s + a.charterRevenueEur, 0),
+      aircraft,
+    });
   }
 
   if (url === '/api/mcp/tools') {
@@ -302,15 +310,22 @@ export async function handleLocalApi(url: string, init?: RequestInit): Promise<R
   return json({ ok: true });
 }
 
+let useLocalFallback = false;
+
 export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  if (useLocalFallback) {
+    return handleLocalApi(url, init);
+  }
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') ?? '';
     if (res.ok && contentType.includes('application/json')) {
       return res;
     }
+    useLocalFallback = true;
     return handleLocalApi(url, init);
   } catch {
+    useLocalFallback = true;
     return handleLocalApi(url, init);
   }
 }
