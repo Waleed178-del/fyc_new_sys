@@ -140,6 +140,16 @@ export function App() {
     },
   ]);
 
+  const [movementFlightId, setMovementFlightId] = useState<string>('');
+  const [movementMessage, setMovementMessage] = useState<string>('');
+
+  const [quoteClientName, setQuoteClientName] = useState<string>('');
+  const [quoteAircraftId, setQuoteAircraftId] = useState<string>('');
+  const [quoteRoute, setQuoteRoute] = useState<string>('');
+  const [quoteDepartureDate, setQuoteDepartureDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [quotePriceEur, setQuotePriceEur] = useState<string>('');
+  const [quoteAvinodeSynced, setQuoteAvinodeSynced] = useState<boolean>(false);
+
   const loadAll = useCallback(async () => {
     const [overviewRes, perDiemsRes, ownerBoardRes, mcpRes] = await Promise.all([
       fetch('/api/overview'),
@@ -218,6 +228,68 @@ export function App() {
     if (res.ok) {
       setBanner(`MEL ${mel.ataChapter} (${mel.registration}) set to ${next}.`);
       await loadAll();
+    }
+  };
+
+  const handleLogMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetFlightId = movementFlightId || data?.flights[0]?.id || '';
+    const message = movementMessage.trim();
+    if (!targetFlightId || !message) {
+      setBanner('Select a flight and enter a movement message.');
+      return;
+    }
+    const res = await fetch(`/api/flights/${targetFlightId}/movements`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      const flightLabel = json.flight?.flightNumber ?? targetFlightId;
+      setBanner(`Logged movement message for ${flightLabel}.`);
+      setMovementMessage('');
+      await loadAll();
+    } else {
+      setBanner(`Movement log failed: ${json.error ?? 'Unknown error'}`);
+    }
+  };
+
+  const handleCreateQuote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clientName = quoteClientName.trim();
+    const aircraftId = quoteAircraftId || data?.fleet[0]?.id || '';
+    const route = quoteRoute.trim();
+    const priceEur = Number(quotePriceEur);
+    const departureDateUtc = quoteDepartureDate ? `${quoteDepartureDate}T10:00:00Z` : new Date().toISOString();
+
+    if (!clientName || !aircraftId || !route || !Number.isFinite(priceEur) || priceEur <= 0) {
+      setBanner('Please fill client name, aircraft, route, and a valid positive EUR price.');
+      return;
+    }
+
+    const res = await fetch('/api/quotes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientName,
+        aircraftId,
+        route,
+        departureDateUtc,
+        priceEur,
+        avinodeSynced: quoteAvinodeSynced,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setBanner(`Created charter quote ${json.quote?.reference ?? ''} for ${clientName}.`);
+      setQuoteClientName('');
+      setQuoteRoute('');
+      setQuotePriceEur('');
+      setQuoteAvinodeSynced(false);
+      await loadAll();
+    } else {
+      setBanner(`Quote creation failed: ${json.error ?? 'Unknown error'}`);
     }
   };
 
@@ -579,6 +651,41 @@ export function App() {
                     ))}
                   </div>
                 )}
+
+                <form
+                  onSubmit={handleLogMovement}
+                  style={{
+                    marginTop: 14,
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--border)',
+                    display: 'flex',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                  }}
+                >
+                  <strong style={{ fontSize: 13 }}>Movement Message Quick-Log:</strong>
+                  <select
+                    aria-label="Movement flight"
+                    value={movementFlightId || data.flights[0]?.id || ''}
+                    onChange={(e) => setMovementFlightId(e.target.value)}
+                  >
+                    {data.flights.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.flightNumber} ({f.registration}) {f.departureIcao}→{f.arrivalIcao}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    aria-label="Movement message"
+                    placeholder="DLA FYC101/17.GFYCB.LHR SI WX"
+                    value={movementMessage}
+                    onChange={(e) => setMovementMessage(e.target.value)}
+                    style={{ flex: '1 1 260px' }}
+                  />
+                  <button type="submit">Log Movement</button>
+                </form>
               </div>
             )}
 
@@ -772,6 +879,69 @@ export function App() {
                   <div className="card-header">
                     <h2 className="card-title">Charter Quotes (Avinode Sync)</h2>
                   </div>
+                  <form
+                    onSubmit={handleCreateQuote}
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      marginBottom: 12,
+                    }}
+                  >
+                    <input
+                      type="text"
+                      aria-label="Client name"
+                      placeholder="Client name"
+                      value={quoteClientName}
+                      onChange={(e) => setQuoteClientName(e.target.value)}
+                      style={{ flex: '1 1 150px' }}
+                    />
+                    <select
+                      aria-label="Quote aircraft"
+                      value={quoteAircraftId || data.fleet[0]?.id || ''}
+                      onChange={(e) => setQuoteAircraftId(e.target.value)}
+                    >
+                      {data.fleet.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.registration} ({a.model})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      aria-label="Route"
+                      placeholder="Route (e.g. LOWW-LFMN)"
+                      value={quoteRoute}
+                      onChange={(e) => setQuoteRoute(e.target.value)}
+                      style={{ flex: '1 1 140px' }}
+                    />
+                    <input
+                      type="date"
+                      aria-label="Departure date (UTC)"
+                      value={quoteDepartureDate}
+                      onChange={(e) => setQuoteDepartureDate(e.target.value)}
+                    />
+                    <input
+                      type="number"
+                      aria-label="Price EUR"
+                      placeholder="Price (EUR)"
+                      min={1}
+                      step="1"
+                      value={quotePriceEur}
+                      onChange={(e) => setQuotePriceEur(e.target.value)}
+                      style={{ width: 120 }}
+                    />
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={quoteAvinodeSynced}
+                        onChange={(e) => setQuoteAvinodeSynced(e.target.checked)}
+                      />
+                      Avinode Synced
+                    </label>
+                    <button type="submit">Create Quote</button>
+                  </form>
                   <div className="table-wrap">
                     <table>
                       <thead>
