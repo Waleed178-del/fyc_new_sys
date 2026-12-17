@@ -19,3 +19,15 @@ npm run dev
 
 - **API + GraphQL:** `http://localhost:4000` (`/graphql`, `/api/overview`, `/api/wingman/chat`, `/api/mcp/invoke`)
 - **Web Console:** `http://localhost:5173`
+
+## CI & Verification
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every `push` and `pull_request` using Node.js 22 (`ubuntu-latest`) and executes:
+
+```bash
+npm ci
+npm run typecheck
+npm run build
+npm test
+```
+
