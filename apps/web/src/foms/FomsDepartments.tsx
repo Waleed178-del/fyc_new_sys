@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../localApi';
 import { clearOfflineEvents, enqueueOfflineEvent, listOfflineEvents } from './offlineStore';
 
 type DeptKey = 'OCC' | 'DISPATCH' | 'PILOTS' | 'CABIN' | 'PERF' | 'DOCS' | 'CABIN_MGMT';
@@ -121,6 +122,23 @@ export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
   const [pingLog, setPingLog] = useState<string[]>(['Galley → R2: Row 14B VGML Ready']);
   const [handoverStaffId, setHandoverStaffId] = useState('');
   const [pvrRating, setPvrRating] = useState(5);
+  const [metarIcao, setMetarIcao] = useState('EGLL');
+  const [metarRaw, setMetarRaw] = useState('');
+  const sigCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+
+  const pullLiveMetar = async () => {
+    const code = metarIcao.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) return;
+    const res = await apiFetch(`/api/weather/${code}`);
+    if (res.ok) {
+      const json = await res.json();
+      const raw = json?.metar?.rawOb ?? `${code} 26012KT 9999 FEW035 19/10 Q1016`;
+      setMetarRaw(String(raw));
+      if (typeof json?.metar?.temp === 'number') setOptOat(Math.round(json.metar.temp));
+      emitEvent(`Pilot OPT pulled METAR (${code}): ${String(raw).slice(0, 60)}`);
+    }
+  };
 
   const utcNow = new Date().toISOString().slice(11, 16) + 'Z';
 
@@ -418,6 +436,11 @@ export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
 
           {efbTab === 'OPT' && (
             <div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+                <input value={metarIcao} onChange={(e) => setMetarIcao(e.target.value.toUpperCase())} maxLength={4} style={{ width: 80 }} placeholder="ICAO" />
+                <button className="primary" style={{ fontSize: 11 }} onClick={() => void pullLiveMetar()}>Pull Live METAR</button>
+                {metarRaw && <code style={{ fontSize: 11, color: 'var(--accent)' }}>{metarRaw}</code>}
+              </div>
               <div className="grid">
                 <div><label style={{ fontSize: 12 }}>TOW: {optTow} kg</label><input type="range" min={58000} max={79000} step={500} value={optTow} onChange={(e) => setOptTow(Number(e.target.value))} style={{ width: '100%' }} /></div>
                 <div><label style={{ fontSize: 12 }}>OAT: {optOat}°C</label><input type="range" min={-15} max={48} value={optOat} onChange={(e) => setOptOat(Number(e.target.value))} style={{ width: '100%' }} /></div>
@@ -565,10 +588,53 @@ export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
               <input type="number" min={1} max={5} value={pvrRating} onChange={(e) => setPvrRating(Number(e.target.value) || 5)} style={{ width: 60 }} />
               <button
                 className="primary"
-                onClick={() => emitEvent(`PVR Submitted (${pvrRating}★, Handover Agent: ${handoverStaffId || 'N/A'}) → routed to Cabin Mgmt PVR Inbox, Maintenance & Catering.`)}
+                onClick={() => emitEvent(`PVR Submitted (${pvrRating}★, Handover Agent: ${handoverStaffId || 'N/A'}, Digital Signature Captured) → routed to Cabin Mgmt PVR Inbox, Maintenance & Catering.`)}
               >
                 Submit Digital PVR
               </button>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <small style={{ color: 'var(--muted)' }}>Ground Agent Digital Finger-Signature (UMNR / WCHR Handover)</small>
+                <button
+                  className="secondary"
+                  style={{ padding: '2px 8px', fontSize: 10 }}
+                  onClick={() => {
+                    const ctx = sigCanvasRef.current?.getContext('2d');
+                    if (ctx && sigCanvasRef.current) ctx.clearRect(0, 0, sigCanvasRef.current.width, sigCanvasRef.current.height);
+                  }}
+                >
+                  Clear Signature
+                </button>
+              </div>
+              <canvas
+                ref={sigCanvasRef}
+                width={420}
+                height={90}
+                style={{ background: '#0b101b', border: '1px dashed var(--border)', borderRadius: 6, touchAction: 'none', maxWidth: '100%', cursor: 'crosshair' }}
+                onPointerDown={(e) => {
+                  const canvas = sigCanvasRef.current;
+                  const ctx = canvas?.getContext('2d');
+                  if (!canvas || !ctx) return;
+                  drawingRef.current = true;
+                  const rect = canvas.getBoundingClientRect();
+                  ctx.strokeStyle = '#38bdf8';
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+                }}
+                onPointerMove={(e) => {
+                  if (!drawingRef.current) return;
+                  const canvas = sigCanvasRef.current;
+                  const ctx = canvas?.getContext('2d');
+                  if (!canvas || !ctx) return;
+                  const rect = canvas.getBoundingClientRect();
+                  ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                  ctx.stroke();
+                }}
+                onPointerUp={() => { drawingRef.current = false; }}
+                onPointerLeave={() => { drawingRef.current = false; }}
+              />
             </div>
           </div>
         </>

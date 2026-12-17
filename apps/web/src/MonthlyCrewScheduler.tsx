@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   DAYS,
   DEFAULT_BRUSHES,
@@ -809,6 +810,22 @@ export function MonthlyCrewScheduler() {
                   {importTarget === 'CABIN' && (
                     <input type="number" min={0} value={purserCutoff} onChange={(e) => setPurserCutoff(Number(e.target.value) || 0)} style={{ width: 110 }} placeholder="Purser cutoff" />
                   )}
+                </div>
+                <div style={{ marginTop: 10 }}>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const buf = await file.arrayBuffer();
+                      const wb = XLSX.read(buf, { type: 'array' });
+                      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                      const csv = XLSX.utils.sheet_to_csv(firstSheet);
+                      setImportText(csv);
+                      notify('info', `Loaded ${file.name} (${csv.split(/\r?\n/).filter(Boolean).length} rows). Click Run Import.`);
+                    }}
+                  />
                 </div>
                 <textarea rows={6} style={{ width: '100%', marginTop: 10, fontSize: 12 }} value={importText} onChange={(e) => setImportText(e.target.value)} />
                 <button className="primary" style={{ marginTop: 10 }} onClick={runImport}>Run Import</button>
