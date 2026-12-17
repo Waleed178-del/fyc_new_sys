@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiFetch } from './localApi';
 import type {
   Aircraft,
   CharterQuote,
@@ -152,10 +153,10 @@ export function App() {
 
   const loadAll = useCallback(async () => {
     const [overviewRes, perDiemsRes, ownerBoardRes, mcpRes] = await Promise.all([
-      fetch('/api/overview'),
-      fetch('/api/crew/per-diems'),
-      fetch('/api/owner-board'),
-      fetch('/api/mcp/tools'),
+      apiFetch('/api/overview'),
+      apiFetch('/api/crew/per-diems'),
+      apiFetch('/api/owner-board'),
+      apiFetch('/api/mcp/tools'),
     ]);
     if (overviewRes.ok) setData(await overviewRes.json());
     if (perDiemsRes.ok) setPerDiems(await perDiemsRes.json());
@@ -175,7 +176,7 @@ export function App() {
     if (!prompt) return;
     setChatLog((prev) => [...prev, { who: 'user', text: prompt }]);
     setChatInput('');
-    const res = await fetch('/api/wingman/chat', {
+    const res = await apiFetch('/api/wingman/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, role }),
@@ -192,7 +193,7 @@ export function App() {
 
   const cycleChecklist = async (flightId: string, itemId: string, current: ChecklistStatus) => {
     const next = nextChecklistStatus(current);
-    const res = await fetch(`/api/flights/${flightId}/checklists/${itemId}`, {
+    const res = await apiFetch(`/api/flights/${flightId}/checklists/${itemId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: next, actor: role }),
@@ -204,7 +205,7 @@ export function App() {
   };
 
   const runAutoRoster = async (flightId: string, flightNumber: string) => {
-    const res = await fetch(`/api/flights/${flightId}/auto-roster`, { method: 'POST' });
+    const res = await apiFetch(`/api/flights/${flightId}/auto-roster`, { method: 'POST' });
     const json = await res.json();
     if (res.ok) {
       const assigned = [json.assignedCaptain && `CPT: ${json.assignedCaptain}`, json.assignedFo && `FO: ${json.assignedFo}`]
@@ -220,7 +221,7 @@ export function App() {
 
   const toggleMelStatus = async (mel: MelItem) => {
     const next = nextMelStatus(mel.status);
-    const res = await fetch(`/api/mel/${mel.id}`, {
+    const res = await apiFetch(`/api/mel/${mel.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: next }),
@@ -239,7 +240,7 @@ export function App() {
       setBanner('Select a flight and enter a movement message.');
       return;
     }
-    const res = await fetch(`/api/flights/${targetFlightId}/movements`, {
+    const res = await apiFetch(`/api/flights/${targetFlightId}/movements`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message }),
@@ -268,7 +269,7 @@ export function App() {
       return;
     }
 
-    const res = await fetch('/api/quotes', {
+    const res = await apiFetch('/api/quotes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -295,7 +296,7 @@ export function App() {
 
   const runGraphql = async (queryOverride?: string) => {
     const queryToRun = queryOverride ?? gqlQuery;
-    const res = await fetch('/graphql', {
+    const res = await apiFetch('/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: queryToRun }),
@@ -304,7 +305,7 @@ export function App() {
   };
 
   const ingestSsim = async () => {
-    const res = await fetch('/api/pipelines/ssim', {
+    const res = await apiFetch('/api/pipelines/ssim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: ssimInput }),
@@ -315,12 +316,12 @@ export function App() {
   };
 
   const runIropsSolver = async () => {
-    const res = await fetch('/api/pipelines/solver', { method: 'POST' });
+    const res = await apiFetch('/api/pipelines/solver', { method: 'POST' });
     setSolverOutput(JSON.stringify(await res.json(), null, 2));
   };
 
   const testWebhookDelivery = async (webhookId: string, name: string) => {
-    const res = await fetch(`/api/webhooks/${webhookId}/test`, { method: 'POST' });
+    const res = await apiFetch(`/api/webhooks/${webhookId}/test`, { method: 'POST' });
     const json = await res.json();
     if (res.ok) {
       setBanner(`Webhook "${name}" test delivery succeeded (HTTP ${json.status ?? 200}).`);
@@ -329,7 +330,7 @@ export function App() {
   };
 
   const runReportWizard = async (type: ReportWizardType) => {
-    const res = await fetch(`/api/reports/wizard?type=${type}`);
+    const res = await apiFetch(`/api/reports/wizard?type=${type}`);
     setReportOutput(JSON.stringify(await res.json(), null, 2));
   };
 
@@ -361,7 +362,7 @@ export function App() {
       },
     };
 
-    const res = await fetch('/api/mcp/invoke', {
+    const res = await apiFetch('/api/mcp/invoke', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
