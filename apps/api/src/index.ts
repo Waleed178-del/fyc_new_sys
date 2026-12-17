@@ -5,6 +5,7 @@ import { ledger } from './store/ledger.js';
 import { executeGraphql } from './graphql/schema.js';
 import { MCP_TOOLS, invokeMcpTool } from './mcp/server.js';
 import { askWingman } from './wingman/engine.js';
+import { eventBus } from './events/bus.js';
 
 export const app = express();
 app.use(cors());
@@ -227,6 +228,53 @@ app.post('/api/mcp/invoke', (req, res) => {
   const { toolName, actor = 'agent@fyc.aero', role = 'OPS_DISPATCH', mode = 'SANDBOX', args = {} } = req.body ?? {};
   const result = invokeMcpTool(ledger, { toolName, actor, role, mode, args });
   res.status(result.ok ? 200 : 403).json(result);
+});
+
+app.get('/api/events', (req, res) => {
+  const limit = Number(req.query.limit ?? 30);
+  res.json({ events: eventBus.recent(Number.isFinite(limit) ? limit : 30) });
+});
+
+app.post('/api/events', (req, res) => {
+  const { department = 'OCC', eventType = 'foms.event', summary, actor = 'USER' } = req.body ?? {};
+  if (!summary || typeof summary !== 'string') {
+    res.status(400).json({ error: 'Missing summary' });
+    return;
+  }
+  const event = eventBus.publish(String(department), String(eventType), summary, String(actor));
+  res.status(201).json(event);
+});
+
+app.get('/api/events/stream', (req, res) => {
+  const unsubscribe = eventBus.subscribe(res);
+  req.on('close', unsubscribe);
+});
+
+app.get('/api/weather/:icao', async (req, res) => {
+  const icao = String(req.params.icao ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(icao)) {
+    res.status(400).json({ error: 'Invalid 4-letter ICAO airport code' });
+    return;
+  }
+  try {
+    const resp = await fetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as Array<Record<string, unknown>>;
+      if (Array.isArray(data) && data.length > 0) {
+        res.json({ source: 'aviationweather.gov', icao, metar: data[0] });
+        return;
+      }
+    }
+  } catch {
+    // fall through to offline METAR fallback
+  }
+  res.json({
+    source: 'fallback',
+    icao,
+    metar: { rawOb: `${icao} ${new Date().toISOString().slice(8, 10)}${new Date().toISOString().slice(11, 13)}50Z 26010KT 9999 FEW035 18/09 Q1016 NOSIG` },
+  });
 });
 
 const PORT = Number(process.env.PORT ?? 4000);
