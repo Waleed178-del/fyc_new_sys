@@ -116,6 +116,8 @@ function formatUtcDate(iso: string): string {
 
 export function App() {
   const [tab, setTab] = useState<Tab>('OPS');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [wingmanOpen, setWingmanOpen] = useState(false);
   const [opsView, setOpsView] = useState<OpsView>('TABLE');
   const [role, setRole] = useState<UserRole>('OPS_DISPATCH');
   const [data, setData] = useState<OverviewData | null>(null);
@@ -406,8 +408,45 @@ export function App() {
     : 0;
   const poolPct = Math.round(poolRatio * 100);
 
+  const navItems: Array<{ id: Tab; icon: string; label: string }> = [
+    { id: 'OPS', icon: '✈', label: '1. OPS & Dispatch' },
+    { id: 'CREW', icon: '👨‍✈️', label: '2. Crew & FTL' },
+    { id: 'FLEET', icon: '🛩', label: '3. Fleet, MEL & Sales' },
+    { id: 'BACKBONE', icon: '⚙', label: '4. Backbone & API' },
+    { id: 'MCP', icon: '🛡', label: '5. MCP Governance' },
+    { id: 'SCHEDULER', icon: '📅', label: '6. Monthly Scheduler' },
+    { id: 'FOMS', icon: '🏢', label: '7. FOMS Departments' },
+  ];
+
   return (
     <div className="layout">
+      <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
+        <div className="sidebar-header">
+          {sidebarOpen && <strong style={{ fontSize: 14 }}>FYC Nav</strong>}
+          <button
+            className="secondary"
+            style={{ padding: '4px 8px', fontSize: 13 }}
+            title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            onClick={() => setSidebarOpen((v) => !v)}
+          >
+            {sidebarOpen ? '◀' : '☰'}
+          </button>
+        </div>
+        <nav className="sidebar-nav">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              className={`tab ${tab === item.id ? 'active' : ''}`}
+              title={item.label}
+              onClick={() => setTab(item.id)}
+            >
+              <span>{item.icon}</span>
+              {sidebarOpen && <span>{item.label}</span>}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
       <main className="main">
         <header className="topbar">
           <div>
@@ -428,30 +467,6 @@ export function App() {
             </select>
           </div>
         </header>
-
-        <nav className="tabs">
-          <button className={`tab ${tab === 'OPS' ? 'active' : ''}`} onClick={() => setTab('OPS')}>
-            1. OPS & Dispatch
-          </button>
-          <button className={`tab ${tab === 'CREW' ? 'active' : ''}`} onClick={() => setTab('CREW')}>
-            2. Crew & FTL
-          </button>
-          <button className={`tab ${tab === 'FLEET' ? 'active' : ''}`} onClick={() => setTab('FLEET')}>
-            3. Fleet, MEL, Sales & Owner Board
-          </button>
-          <button className={`tab ${tab === 'BACKBONE' ? 'active' : ''}`} onClick={() => setTab('BACKBONE')}>
-            4. Deterministic Backbone
-          </button>
-          <button className={`tab ${tab === 'MCP' ? 'active' : ''}`} onClick={() => setTab('MCP')}>
-            5. MCP Governance
-          </button>
-          <button className={`tab ${tab === 'SCHEDULER' ? 'active' : ''}`} onClick={() => setTab('SCHEDULER')}>
-            6. Monthly Crew Scheduler
-          </button>
-          <button className={`tab ${tab === 'FOMS' ? 'active' : ''}`} onClick={() => setTab('FOMS')}>
-            7. FOMS All Departments
-          </button>
-        </nav>
 
         {banner && (
           <div className="toast">
@@ -1266,60 +1281,80 @@ export function App() {
         )}
       </main>
 
-      <aside className="wingman">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong>Wingman AI</strong>
-          <span className="badge ok">Non-Training</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-          <small style={{ color: 'var(--muted)' }}>Role Scope:</small>
-          <span className="badge info">{role}</span>
-        </div>
-
-        <div className="progress-block" style={{ marginTop: 10 }}>
-          <div className="progress-label">
-            <span style={{ color: 'var(--muted)' }}>3M Token Pool</span>
-            <span>
-              {data ? `${data.wingmanPool.usedTokens.toLocaleString()} / 3,000,000 (${poolPct}%)` : '—'}
-            </span>
-          </div>
-          <div className="progress-track">
-            <div className={`progress-fill ${progressTone(poolRatio)}`} style={{ width: `${poolPct}%` }} />
-          </div>
-        </div>
-
-        <div className="chip-row">
-          {QUICK_PROMPTS.map((qp) => (
-            <button
-              key={qp.label}
-              type="button"
-              className="chip"
-              onClick={() => void sendWingmanPrompt(qp.prompt)}
-            >
-              {qp.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="chat-log">
-          {chatLog.map((m, i) => (
-            <div key={i} className={`msg ${m.who}`}>
-              {m.text}
+      {wingmanOpen && (
+        <aside className="wingman-popup">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <strong>✈ Wingman AI</strong>
+              <span className="badge ok">Non-Training</span>
             </div>
-          ))}
-        </div>
-        <form onSubmit={handleWingmanSubmit} style={{ display: 'flex', gap: 6 }}>
-          <input
-            style={{ flex: 1 }}
-            placeholder="Ask about delays, MEL, FTL, MTOW..."
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-          />
-          <button className="primary" type="submit">
-            Send
-          </button>
-        </form>
-      </aside>
+            <button
+              className="secondary"
+              style={{ padding: '2px 8px', fontSize: 12 }}
+              title="Close Wingman AI"
+              onClick={() => setWingmanOpen(false)}
+            >
+              ✕
+            </button>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+            <small style={{ color: 'var(--muted)' }}>Role Scope:</small>
+            <span className="badge info">{role}</span>
+          </div>
+
+          <div className="progress-block" style={{ marginTop: 10 }}>
+            <div className="progress-label">
+              <span style={{ color: 'var(--muted)' }}>3M Token Pool</span>
+              <span>
+                {data ? `${data.wingmanPool.usedTokens.toLocaleString()} / 3,000,000 (${poolPct}%)` : '—'}
+              </span>
+            </div>
+            <div className="progress-track">
+              <div className={`progress-fill ${progressTone(poolRatio)}`} style={{ width: `${poolPct}%` }} />
+            </div>
+          </div>
+
+          <div className="chip-row">
+            {QUICK_PROMPTS.map((qp) => (
+              <button
+                key={qp.label}
+                type="button"
+                className="chip"
+                onClick={() => void sendWingmanPrompt(qp.prompt)}
+              >
+                {qp.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="chat-log">
+            {chatLog.map((m, i) => (
+              <div key={i} className={`msg ${m.who}`}>
+                {m.text}
+              </div>
+            ))}
+          </div>
+          <form onSubmit={handleWingmanSubmit} style={{ display: 'flex', gap: 6 }}>
+            <input
+              style={{ flex: 1 }}
+              placeholder="Ask about delays, MEL, FTL, MTOW..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+            />
+            <button className="primary" type="submit">
+              Send
+            </button>
+          </form>
+        </aside>
+      )}
+
+      <button
+        className="wingman-fab"
+        title={wingmanOpen ? 'Close Wingman AI' : 'Open Wingman AI'}
+        onClick={() => setWingmanOpen((v) => !v)}
+      >
+        {wingmanOpen ? '✕' : '✈'}
+      </button>
     </div>
   );
 }
