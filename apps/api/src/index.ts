@@ -1,5 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { extractAuthContext } from './auth/middleware.js';
 import { ChecklistStatus, MelItem, ReportWizardType, UserRole } from '@fyc/shared';
 import { ledger } from './store/ledger.js';
 import { executeGraphql } from './graphql/schema.js';
@@ -275,6 +278,30 @@ app.get('/api/weather/:icao', async (req, res) => {
     icao,
     metar: { rawOb: `${icao} ${new Date().toISOString().slice(8, 10)}${new Date().toISOString().slice(11, 13)}50Z 26010KT 9999 FEW035 18/09 Q1016 NOSIG` },
   });
+});
+
+app.get('/api/auth/whoami', (req, res) => {
+  res.json(extractAuthContext(req));
+});
+
+app.post('/api/solver/roster', (req, res) => {
+  const solverPath = path.resolve(process.cwd(), '../../services/solver/roster_solver.py');
+  const altSolverPath = path.resolve(process.cwd(), 'services/solver/roster_solver.py');
+  const script = path.basename(process.cwd()) === 'api' ? solverPath : altSolverPath;
+  const run = spawnSync('python3', [script], {
+    input: JSON.stringify(req.body ?? {}),
+    encoding: 'utf-8',
+    timeout: 10_000,
+  });
+  if (run.status !== 0) {
+    res.status(500).json({ error: run.stderr || 'Solver execution failed' });
+    return;
+  }
+  try {
+    res.json(JSON.parse(run.stdout));
+  } catch {
+    res.status(500).json({ error: 'Invalid solver JSON output' });
+  }
 });
 
 const PORT = Number(process.env.PORT ?? 4000);

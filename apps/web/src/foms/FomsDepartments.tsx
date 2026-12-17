@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { clearOfflineEvents, enqueueOfflineEvent, listOfflineEvents } from './offlineStore';
 
 type DeptKey = 'OCC' | 'DISPATCH' | 'PILOTS' | 'CABIN' | 'PERF' | 'DOCS' | 'CABIN_MGMT';
 type EfbTab = 'BRIEFING' | 'OFP' | 'OPT' | 'EJL' | 'FORMS';
@@ -20,14 +21,34 @@ const TIMELINE_STAGES = [
 export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
   const [dept, setDept] = useState<DeptKey>('OCC');
   const [showTimeline, setShowTimeline] = useState(false);
+  const [offlineCount, setOfflineCount] = useState(0);
   const [eventBus, setEventBus] = useState<string[]>([
     '22:45Z [EVENT BUS] OCC → Dispatch/EFB: FYC101 (G-FYCB) OOOI OUT synced.',
     '22:42Z [EVENT BUS] Perf Eng → EFB Fleet: AIRAC 2612 + MEL 21-51-01 package v4.2 published.',
   ]);
 
+  useEffect(() => {
+    void listOfflineEvents().then((items) => setOfflineCount(items.length));
+  }, []);
+
   const emitEvent = (msg: string) => {
     const ts = new Date().toISOString().slice(11, 16) + 'Z';
     setEventBus((prev) => [`${ts} [EVENT BUS] ${msg}`, ...prev].slice(0, 8));
+    if (efbOffline) {
+      void enqueueOfflineEvent({ department: dept, eventType: 'foms.event', summary: msg, actor: 'EFB_OFFLINE' }).then(
+        () => listOfflineEvents().then((items) => setOfflineCount(items.length)),
+      );
+    }
+  };
+
+  const flushOfflineQueue = async () => {
+    const queued = await listOfflineEvents();
+    await clearOfflineEvents();
+    setOfflineCount(0);
+    if (queued.length > 0) {
+      const ts = new Date().toISOString().slice(11, 16) + 'Z';
+      setEventBus((prev) => [`${ts} [EVENT BUS] Synced ${queued.length} offline IndexedDB EFB event(s) to server.`, ...prev].slice(0, 8));
+    }
   };
 
   // 1. OCC State
@@ -124,6 +145,11 @@ export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
             <button className="secondary" style={{ fontSize: 11 }} onClick={() => setShowTimeline((v) => !v)}>
               {showTimeline ? 'Hide D-60→D+7 Timeline' : 'Show D-60→D+7 Timeline'}
             </button>
+            {offlineCount > 0 && (
+              <button className="primary" style={{ fontSize: 11 }} onClick={() => void flushOfflineQueue()}>
+                Sync Offline Queue ({offlineCount})
+              </button>
+            )}
             <button
               className="primary"
               style={{ background: erpActive ? 'var(--danger)' : '#991b1b', color: '#fff', fontSize: 11 }}
