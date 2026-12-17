@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from './localApi';
 import { MonthlyCrewScheduler } from './MonthlyCrewScheduler';
+import { FomsDepartments } from './foms/FomsDepartments';
 import type {
   Aircraft,
   CharterQuote,
@@ -48,7 +49,7 @@ interface McpToolSpec {
   requiresIdempotencyKey?: boolean;
 }
 
-type Tab = 'OPS' | 'CREW' | 'FLEET' | 'BACKBONE' | 'MCP' | 'SCHEDULER';
+type Tab = 'OPS' | 'CREW' | 'FLEET' | 'BACKBONE' | 'MCP' | 'SCHEDULER' | 'FOMS';
 type OpsView = 'TABLE' | 'TIMELINE' | 'CALENDAR';
 
 const CHECKLIST_CYCLE: ChecklistStatus[] = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED'];
@@ -446,6 +447,9 @@ export function App() {
           </button>
           <button className={`tab ${tab === 'SCHEDULER' ? 'active' : ''}`} onClick={() => setTab('SCHEDULER')}>
             6. Monthly Crew Scheduler
+          </button>
+          <button className={`tab ${tab === 'FOMS' ? 'active' : ''}`} onClick={() => setTab('FOMS')}>
+            7. FOMS All Departments
           </button>
         </nav>
 
@@ -1257,6 +1261,7 @@ export function App() {
             )}
 
             {tab === 'SCHEDULER' && <MonthlyCrewScheduler />}
+            {tab === 'FOMS' && <FomsDepartments onOpenRostering={() => setTab('SCHEDULER')} />}
           </>
         )}
       </main>
