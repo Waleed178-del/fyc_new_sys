@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { firestoreDb } from '../firebase';
 import { apiFetch } from '../localApi';
 import { clearOfflineEvents, enqueueOfflineEvent, listOfflineEvents } from './offlineStore';
 
@@ -30,15 +32,31 @@ export function FomsDepartments({ onOpenRostering }: FomsDepartmentsProps) {
 
   useEffect(() => {
     void listOfflineEvents().then((items) => setOfflineCount(items.length));
+    const q = query(collection(firestoreDb, 'fyc_events'), orderBy('createdAt', 'desc'), limit(8));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        if (!snap.empty) {
+          setEventBus(snap.docs.map((d) => String(d.data().text ?? '')));
+        }
+      },
+      () => {
+        // ignore Firestore listener error if rules block
+      },
+    );
+    return () => unsub();
   }, []);
 
   const emitEvent = (msg: string) => {
     const ts = new Date().toISOString().slice(11, 16) + 'Z';
-    setEventBus((prev) => [`${ts} [EVENT BUS] ${msg}`, ...prev].slice(0, 8));
+    const line = `${ts} [EVENT BUS] ${msg}`;
+    setEventBus((prev) => [line, ...prev].slice(0, 8));
     if (efbOffline) {
       void enqueueOfflineEvent({ department: dept, eventType: 'foms.event', summary: msg, actor: 'EFB_OFFLINE' }).then(
         () => listOfflineEvents().then((items) => setOfflineCount(items.length)),
       );
+    } else {
+      void addDoc(collection(firestoreDb, 'fyc_events'), { text: line, department: dept, createdAt: Date.now() }).catch(() => {});
     }
   };
 

@@ -1,3 +1,5 @@
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { firestoreDb } from './firebase';
 import {
   Aircraft,
   CharterQuote,
@@ -97,11 +99,46 @@ const MCP_TOOLS = [
   { name: 'leon_auto_roster_flight', action: 'WRITE', allowedRoles: ['CREW_PLANNER', 'OPS_DISPATCH', 'ADMIN'], description: 'Auto-roster FTL-compliant crew onto a flight leg.' },
 ];
 
+let firestoreHydrated = false;
+
+async function hydrateFromFirestore(): Promise<void> {
+  if (firestoreHydrated) return;
+  firestoreHydrated = true;
+  try {
+    const ref = doc(firestoreDb, 'fyc_state', 'ledger');
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const remote = snap.data() as Partial<typeof state>;
+      if (Array.isArray(remote.fleet)) state.fleet = remote.fleet;
+      if (Array.isArray(remote.flights)) state.flights = remote.flights;
+      if (Array.isArray(remote.crew)) state.crew = remote.crew;
+      if (Array.isArray(remote.melItems)) state.melItems = remote.melItems;
+      if (Array.isArray(remote.quotes)) state.quotes = remote.quotes;
+      if (Array.isArray(remote.webhooks)) state.webhooks = remote.webhooks;
+      if (Array.isArray(remote.mcpAuditLog)) state.mcpAuditLog = remote.mcpAuditLog;
+      if (remote.wingmanPool) state.wingmanPool = remote.wingmanPool;
+    } else {
+      await setDoc(ref, state);
+    }
+  } catch {
+    // Firestore unavailable or rules blocked; keep local state
+  }
+}
+
+function persistToFirestore(): void {
+  void setDoc(doc(firestoreDb, 'fyc_state', 'ledger'), state).catch(() => {
+    // ignore offline/rules errors
+  });
+}
+
 export async function handleLocalApi(url: string, init?: RequestInit): Promise<Response> {
+  await hydrateFromFirestore();
   const method = (init?.method ?? 'GET').toUpperCase();
   const body = init?.body ? JSON.parse(String(init.body)) : {};
-  const json = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  const json = (data: unknown, status = 200) => {
+    if (method !== 'GET') persistToFirestore();
+    return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  };
 
   if (url === '/api/overview') {
     return json({
